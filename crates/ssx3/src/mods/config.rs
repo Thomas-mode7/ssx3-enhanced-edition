@@ -187,8 +187,8 @@ section! {
         version: u32 = FORMAT_VERSION,
         /// Off: no module acts, whatever its own switches say.
         enabled: bool = true,
-        controls: Controls = Controls::default(),
         ai_riders: AiRiders = AiRiders::default(),
+        controls: Controls = Controls::default(),
         progression: Progression = Progression::default(),
         qol: Qol = Qol::default(),
         combo_vfx: ComboVfx = ComboVfx::default(),

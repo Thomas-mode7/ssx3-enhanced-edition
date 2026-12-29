@@ -67,8 +67,8 @@ fn no_hooks(_: &mut Hooks<'_>) -> Result<(), HookError> {
 /// Every module, in the overlay's order.
 pub const MODULES: &[&Module] = &[
     &graphics_env::MODULE,
-    &controls::MODULE,
     &ai_riders::MODULE,
+    &controls::MODULE,
     &progression::MODULE,
     &qol::MODULE,
     &combo_vfx::MODULE,
