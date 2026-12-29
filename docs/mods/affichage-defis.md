@@ -2,7 +2,8 @@
 
 Demandé par Mode7 le 2026-12-29. Étudié dans le code, rien n'est codé ni vu en jeu.
 Les manipulations viennent de `figures.md` et `defis.md` (branche `claude/project-thread-y9z4s8`). Ne
-rien afficher pour celles marquées `?`. Liste des défis encore partielle.
+rien afficher pour celles marquées `?`. Liste complète des 88 défis
+dans `defis.md` (PR 2) : M = manipulation, F = flèche.
 
 ## A. Manipulation sous la figure demandée
 
@@ -34,6 +35,11 @@ rider tournée vers elle. Elle pointe la suivante quand la porte est franchie et
 cesse (défi fini, quitté ou relancé).
 
 À vérifier avec l'ISO : quels slaloms utilisent cette fonction, et si elle est appelée en continu.
+
+D'après les FAQ : portes aux défis 21, 30 à 32, 41 à 43, 53 à 55, 68 à 70 ; anneaux aux 11, 12, 50 à 52,
+63. À Gravitude, des portes sont derrière des panneaux Out of Bounds : la flèche doit y mener quand
+même, et le signalement Out of Bounds ne doit pas la contredire.
+Dizzy Spells, Tight Rope Artist et Trick Sergeant : figures à lire dans le jeu, aucun guide ne les donne.
 
 ## Réglages prévus
 
