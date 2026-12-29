@@ -110,6 +110,11 @@ impl Pack {
         }
     }
 
+    /// Whether there is a replacement for `k`.
+    pub fn replaces(&self, k: &TexKey) -> bool {
+        !self.replace.is_empty() && self.replace.contains_key(&name(k))
+    }
+
     /// The replacement for `k`, if there is one: its mipmap chain (GS alpha).
     pub fn load(&self, k: &TexKey) -> Option<Vec<Decoded>> {
         let path = self.replace.get(&name(k))?;

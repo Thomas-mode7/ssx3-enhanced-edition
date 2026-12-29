@@ -118,6 +118,40 @@ section! {
     }
 }
 
+/// Which of the game's pictures `ui_hd.rs` smooths.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Smoothing {
+    /// Legacy: as on the PS2.
+    Off,
+    /// The 2D layers: menus and HUD.
+    #[default]
+    Menus,
+    /// The 3D image too (without enlarging it).
+    Everywhere,
+}
+
+/// How `ui_hd.rs` draws the game's text.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Lettering {
+    /// Legacy: as on the PS2.
+    Off,
+    /// The game's own letters with sharp outlines.
+    Sharp,
+    /// Letters redrawn from a vector font.
+    #[default]
+    Vector,
+}
+
+section! {
+    /// `ui_hd.rs`.
+    UiHd {
+        smoothing: Smoothing = Smoothing::Menus,
+        lettering: Lettering = Lettering::Vector,
+    }
+}
+
 section! {
     /// Everything the overlay edits.
     ModsConfig {
@@ -132,6 +166,7 @@ section! {
         free_solo: FreeSolo = FreeSolo::default(),
         audio_engine: AudioEngine = AudioEngine::default(),
         graphics_env: GraphicsEnv = GraphicsEnv::default(),
+        ui_hd: UiHd = UiHd::default(),
     }
 }
 

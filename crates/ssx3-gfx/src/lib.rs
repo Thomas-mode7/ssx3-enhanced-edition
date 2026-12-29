@@ -23,6 +23,7 @@ mod bake_blur;
 pub mod debug;
 mod depth_query;
 mod draw;
+pub mod enhance;
 pub mod gs;
 mod layers;
 mod options;
@@ -108,7 +109,9 @@ pub struct Inner {
     rts: HashMap<u32, RtTarget>,
     gs: gs::Gs,
     vu: Box<[u8; 16384]>,
-    texcache: HashMap<tex::TexKey, CachedTex>,
+    /// Decoded textures, by contents and `enhance` settings.
+    texcache: HashMap<(tex::TexKey, u32), CachedTex>,
+    enhance: enhance::Queue,
     /// The terrain bake's textures blurred (real-time lighting, flag 32768).
     bake_blur: bake_blur::BakeBlur<(tex::TexKey, draw::SampKey)>,
     /// Texture keys reused while their memory is not written.
@@ -594,6 +597,7 @@ impl Renderer {
                 gs: gs::Gs::new(),
                 vu: Box::new([0; 16384]),
                 texcache: HashMap::default(),
+                enhance: enhance::Queue::default(),
                 bake_blur,
                 texkeys: Default::default(),
                 samplers: HashMap::default(),
@@ -1118,13 +1122,40 @@ impl Inner {
         }
     }
 
-    /// The texture for a TexInfo, and its largest texel alpha.
-    fn texture(&mut self, info: u32, texa: u64, mem: &dyn Mem) -> Option<(wgpu::TextureView, u8)> {
+    /// The texture for a TexInfo, and its largest texel alpha. `enhance`:
+    /// the settings for its image (`enhance::settings`; 0: as it is).
+    fn texture(
+        &mut self,
+        info: u32,
+        texa: u64,
+        mem: &dyn Mem,
+        (enhance, hud): (u32, bool),
+    ) -> Option<(wgpu::TextureView, u8)> {
         let key = self.texkeys.key(mem, info, texa);
         let frame = self.stats.frames;
-        if let Some(t) = self.texcache.get_mut(&key) {
+        if let Some(t) = self.texcache.get_mut(&(key, enhance)) {
             t.used = frame;
             return Some((t.view.clone(), t.amax));
+        }
+        let mut enhanced = None;
+        if enhance != 0 && !self.pack.replaces(&key) {
+            let mut name = [0; 8];
+            for (i, b) in name.iter_mut().enumerate() {
+                let a = info + tex::ti::NAME + i as u32;
+                *b = (frame::word(mem, a & !3) >> (8 * (a & 3))) as u8;
+            }
+            let source = enhance::Source {
+                info,
+                name,
+                format: key.format,
+                hud,
+            };
+            let decoded = || tex::decode(mem, info, texa);
+            match self.enhance.get(key, enhance, frame, source, decoded) {
+                enhance::Answer::Ready(levels) => enhanced = Some(levels),
+                enhance::Answer::Keep => {}
+                enhance::Answer::Later => return self.texture(info, texa, mem, (0, hud)),
+            }
         }
         let Some(d) = tex::decode(mem, info, texa) else {
             if self.failed.insert(info) {
@@ -1139,7 +1170,7 @@ impl Inner {
         };
         // Texture packs: dump it, or use its replacement (with mipmaps).
         self.pack.dump(&key, &d);
-        let replaced = self.pack.load(&key);
+        let replaced = enhanced.or_else(|| self.pack.load(&key));
         if let Some(r) = &replaced {
             let (a, b) = (
                 r[0].width as f32 / r[0].height as f32,
@@ -1217,7 +1248,7 @@ impl Inner {
             .max()
             .unwrap_or(0);
         self.texcache.insert(
-            key,
+            (key, enhance),
             CachedTex {
                 tex: t,
                 view: view.clone(),
@@ -1237,9 +1268,9 @@ impl Inner {
         sk: draw::SampKey,
         mem: &dyn Mem,
     ) -> Option<(wgpu::TextureView, u8)> {
-        let (_, amax) = self.texture(info, texa, mem)?;
+        let (_, amax) = self.texture(info, texa, mem, (0, false))?;
         let key = self.texkeys.key(mem, info, texa);
-        let src = self.texcache.get(&key)?.tex.clone();
+        let src = self.texcache.get(&(key, 0))?.tex.clone();
         let aniso = self.aniso;
         let samp = self
             .samplers
@@ -1801,7 +1832,8 @@ impl Inner {
         let mut ubytes: Vec<u8> = Vec::new();
         let mut binds: Vec<(Option<wgpu::TextureView>, draw::SampKey)> = Vec::new();
         let mut bind_amax: Vec<u8> = Vec::new();
-        let mut bind_ix: HashMap<(Option<u32>, u64, draw::SampKey, bool), usize> =
+        let enhance = [false, true].map(enhance::settings);
+        let mut bind_ix: HashMap<(Option<u32>, u64, draw::SampKey, bool, u32), usize> =
             HashMap::default();
         // Debug: SSX3_GFX_SKIPTEST=hex,... drops batches with that TEST.
         // A trailing `c`/`a`: only colour-writing / only alpha-only batches.
@@ -1928,7 +1960,8 @@ impl Inner {
                 continue;
             }
             let sk = draw::samp_key(st);
-            let bkey = (st.tex, st.texa, sk, bake_tint);
+            let enhance = enhance[b.tag.hud as usize];
+            let bkey = (st.tex, st.texa, sk, bake_tint, enhance);
             let bind = match bind_ix.get(&bkey) {
                 Some(&i) => i,
                 None => {
@@ -1958,7 +1991,7 @@ impl Inner {
                             let t = if bake_tint {
                                 self.bake_texture(info, st.texa, sk, mem)
                             } else {
-                                self.texture(info, st.texa, mem)
+                                self.texture(info, st.texa, mem, (enhance, b.tag.hud))
                             };
                             match t {
                                 Some((v, a)) => (Some(v), a),
@@ -2498,7 +2531,7 @@ impl Inner {
                     0
                 };
                 let Some((view, _)) = (info != 0)
-                    .then(|| self.texture(info, 0x80 << 32, mem))
+                    .then(|| self.texture(info, 0x80 << 32, mem, (0, false)))
                     .flatten()
                 else {
                     continue;
