@@ -1,6 +1,6 @@
 # Tricks: PS2 inputs
 
-Sources, reworded: gondee's "SSX 3 Complete FAQ" v1.0 (**G**, GameFAQs 26460) and "Monster Tricks FAQ"
+Sources, reworded: gondee's "SSX 3 Complete FAQ" v1.0 (**G**) and "Monster Tricks FAQ"
 v1.0 (**M**), PS2; vtp's "Tricks FAQ" v1.51 (**V**) and Erick Robertson's FAQ v0.1 (**R**), both
 **GameCube**, buttons converted with `buttons.md`; vix's PS2 list. Nothing was checked in game.
 `?` = sources disagree or are silent: show no prompt. Read the exact spelling from the disc.
@@ -162,3 +162,13 @@ Through a career highlight, in competition in Conquer the Mountain:
 | Ubers in one event (Super Ubers according to vix) | 5, 8, 10 | Black Eyed Peas, Placebo, Overseer |
 | Points in one event | 150,000, 500,000, 1,000,000 | Chemical Brother, Ultimate dnL FlipIt, X-Ecutioner |
 | Combo in one event | x10, x20, x100 | Audio Bully, Stoneage, Juana's Addiction |
+
+## Credits
+
+The facts in this note come from the work of these GameFAQs authors:
+
+- [SSX 3 Complete FAQ](https://gamefaqs.gamespot.com/ps2/914646-ssx-3/faqs/26460) by **gondee** (v1.0, PS2)
+- [Monster Tricks FAQ](https://gamefaqs.gamespot.com/ps2/914646-ssx-3/faqs/28941) by **gondee** (v1.0, PS2)
+- [Tricks FAQ](https://gamefaqs.gamespot.com/ps2/914646-ssx-3/faqs/26744) by **vtp** (v1.51, GameCube)
+- [FAQ](https://gamefaqs.gamespot.com/ps2/914646-ssx-3/faqs/26459) by **Erick Robertson (Vir4030)** (v0.1, GameCube)
+- [Game Checklist](https://gamefaqs.gamespot.com/ps2/914646-ssx-3/faqs/26740) by **vix** (v1.6, PS2)

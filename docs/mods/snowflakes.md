@@ -1,6 +1,6 @@
 # Snowflakes: count per track and hard locations
 
-Sources, reworded: vix v1.6 (counts), gondee v1.0 (locations, 26460). PS2, not checked in game. They only
+Sources, reworded: vix v1.6 (counts), gondee v1.0 (locations). PS2, not checked in game. They only
 describe the hard snowflakes: exact positions are on the disc. "SP" = session point.
 
 | Peak 1 ($500) | | Peak 2 ($1,000) | | Peak 3 ($2,000) | |
@@ -53,3 +53,10 @@ Launch Time (but 4 boxes each). The game shows the count: Transport in the pause
 | | 2 before SP 2: on the ledge and its ramp; 2 high up on the left in the caves (SP 2 to 3) |
 | | behind the ice wall, staying left (SP 2); high ledge to the left of the cannon |
 | | under the ledge, on the left, using the second path from the right (SP 3) |
+
+## Credits
+
+The facts in this note come from the work of these GameFAQs authors:
+
+- [Game Checklist](https://gamefaqs.gamespot.com/ps2/914646-ssx-3/faqs/26740) by **vix** (v1.6, PS2)
+- [SSX 3 Complete FAQ](https://gamefaqs.gamespot.com/ps2/914646-ssx-3/faqs/26460) by **gondee** (v1.0, PS2)

@@ -1,6 +1,6 @@
 # Tracks: targets, shortcuts, access
 
-Sources, reworded: gondee v1.0 (GameFAQs 26460) and vix v1.6, PS2. Not checked in game.
+Sources, reworded: gondee v1.0 and vix v1.6, PS2. Not checked in game.
 Snowflakes: `snowflakes.md`. Challenges: `challenges.md`.
 
 ## Targets
@@ -88,3 +88,10 @@ ridge, left path, cave under the wall, half-pipes on the left, second tree.
 - Perpendiculous: upper pipes, using the thin red bars at the end of the pipe.
 - Schizophrenia: side pipes, from the top of the central pipe.
 - Rail missed or too high: short handplant, then push forward to land on it.
+
+## Credits
+
+The facts in this note come from the work of these GameFAQs authors:
+
+- [SSX 3 Complete FAQ](https://gamefaqs.gamespot.com/ps2/914646-ssx-3/faqs/26460) by **gondee** (v1.0, PS2)
+- [Game Checklist](https://gamefaqs.gamespot.com/ps2/914646-ssx-3/faqs/26740) by **vix** (v1.6, PS2)

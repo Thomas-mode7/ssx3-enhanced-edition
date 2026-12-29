@@ -1,6 +1,6 @@
 # Game rules: combo, boost, attributes
 
-Source: gondee, "SSX 3 Complete FAQ" v1.0 (GameFAQs 26460), reworded. These are player measurements, not
+Source: gondee, "SSX 3 Complete FAQ" v1.0, reworded. These are player measurements, not
 values read from the code: where they differ, the code is right.
 
 ## Combo
@@ -40,3 +40,12 @@ from $250 (up to 2) to $5,000 (up to 11).
 ## Style bonuses (vtp v1.51, GameCube)
 Grab held 4 to 5 s: 4,000. Long rail: 5,000. Long handplant: 2,000. Long press: 1,000. Six seconds in the
 air: 5,000. The combo window is 2 s according to gondee, 3 s according to E. Robertson: read it in the code.
+
+## Credits
+
+The facts in this note come from the work of these GameFAQs authors:
+
+- [SSX 3 Complete FAQ](https://gamefaqs.gamespot.com/ps2/914646-ssx-3/faqs/26460) by **gondee** (v1.0, PS2)
+- [Game Checklist](https://gamefaqs.gamespot.com/ps2/914646-ssx-3/faqs/26740) by **vix** (v1.6, PS2)
+- [Tricks FAQ](https://gamefaqs.gamespot.com/ps2/914646-ssx-3/faqs/26744) by **vtp** (v1.51, GameCube)
+- [FAQ](https://gamefaqs.gamespot.com/ps2/914646-ssx-3/faqs/26459) by **Erick Robertson (Vir4030)** (v0.1, GameCube)

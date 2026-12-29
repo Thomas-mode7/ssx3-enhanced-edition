@@ -1,6 +1,6 @@
 # BIG Challenges: all 88
 
-Sources, reworded: gondee's FAQ v1.0 (GameFAQs 26460) and vix's list v1.6, PS2 versions. Nothing was
+Sources, reworded: gondee's FAQ v1.0 and vix's list v1.6, PS2 versions. Nothing was
 checked in game. Numbering is gondee's. Buttons: see `tricks.md`.
 
 - "Session": the challenge is found after this session point (Session menu in freeride).
@@ -106,3 +106,10 @@ checked in game. Numbering is gondee's. Buttons: see `tricks.md`.
 - 84 and 85: "Hit the Landing Targets" and "Human Dart Board" for gondee, "Human Dart Board" and
   "Big Air Gates" for vix. The last stage could therefore be a series of gates.
 - 36 and 37 are swapped from one place to another in gondee's FAQ.
+
+## Credits
+
+The facts in this note come from the work of these GameFAQs authors:
+
+- [SSX 3 Complete FAQ](https://gamefaqs.gamespot.com/ps2/914646-ssx-3/faqs/26460) by **gondee** (v1.0, PS2)
+- [Game Checklist](https://gamefaqs.gamespot.com/ps2/914646-ssx-3/faqs/26740) by **vix** (v1.6, PS2)

@@ -1,6 +1,6 @@
 # Known bugs and exploits of the original game
 
-Source: gondee's FAQ v1.0 (26460) and Monster Tricks v1.0 (PS2), reworded. Not reproduced.
+Source: gondee's FAQ v1.0 and Monster Tricks v1.0 (PS2), reworded. Not reproduced.
 Fixing an exploit changes the balance of the game: offer it as an option, never by default.
 
 | Bug | Where | Trigger and effect | Verdict |
@@ -33,3 +33,10 @@ it stays active by default. Requested setting, not coded:
 - **Legacy** (default): original penalty and bypass.
 - **New**: the Smurphy Trick has no effect, a repeated trick is always penalised.
   Two identical Monster Tricks in the same jump: the second one is penalised.
+
+## Credits
+
+The facts in this note come from the work of these GameFAQs authors:
+
+- [SSX 3 Complete FAQ](https://gamefaqs.gamespot.com/ps2/914646-ssx-3/faqs/26460) by **gondee** (v1.0, PS2)
+- [Monster Tricks FAQ](https://gamefaqs.gamespot.com/ps2/914646-ssx-3/faqs/28941) by **gondee** (v1.0, PS2)

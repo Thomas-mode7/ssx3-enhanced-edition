@@ -1,7 +1,7 @@
 # Button mapping: PS2, Xbox, GameCube
 
 **The PS2 version is the base of the project**: every note and every on-screen prompt uses the PS2 column.
-Original SSX 3 controls, from gondee's FAQ v1.0 (GameFAQs 26460); GameCube cross-checked with vtp's v1.51.
+Original SSX 3 controls, from gondee's FAQ v1.0; GameCube cross-checked with vtp's v1.51.
 Not checked in game. `?` = confirmed by no FAQ.
 Xbox names: LT / RT = left / right trigger. Beware, X and Y are not the same action on Xbox and GameCube.
 
@@ -64,3 +64,10 @@ On Xbox, boost (X) and tweak (LT) are two different buttons; on PS2 and GameCube
 | Rail Foot Surf `?` | R2 | B | L+R |
 
 Only vtp (GameCube) ties a name to a button; Foot Surf is deduced by elimination.
+
+## Credits
+
+The facts in this note come from the work of these GameFAQs authors:
+
+- [SSX 3 Complete FAQ](https://gamefaqs.gamespot.com/ps2/914646-ssx-3/faqs/26460) by **gondee** (v1.0, PS2)
+- [Tricks FAQ](https://gamefaqs.gamespot.com/ps2/914646-ssx-3/faqs/26744) by **vtp** (v1.51, GameCube)
