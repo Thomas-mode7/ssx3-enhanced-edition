@@ -42,6 +42,13 @@ Croix, compte à rebours. Classement au temps ou au score, médailles et points 
 Le podium du jeu prend ses acteurs parmi les riders présents dans l'épreuve : avec des passages en solo,
 les autres joueurs n'y sont pas. À tester ; sinon, écran de podium à nous.
 
+## Adversaires en freestyle
+
+Détail : `ia-adverses.md` (branche `claude/project-thread-7ekyuq`). En épreuve simple, la plupart des
+rivaux sont simulés : 1 seul vrai sur la piste en slopestyle, aucun en big air et half-pipe. Leurs
+scores sont tirés au sort. Le podium du jeu risque donc d'y manquer d'acteurs, même avec un seul joueur.
+Le freestyle à deux humains existe déjà (`cGMMPSlopeHandler`).
+
 ## Étapes
 
 1. Une épreuve lancée depuis un menu, avec attributs et jauge.
