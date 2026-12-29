@@ -55,12 +55,12 @@ du plan change. Les étapes 1 à 3 ne demandent aucun service extérieur.
 
 ## Internet (étape 4)
 
-- Recommandé : un code d'invitation et une connexion directe chiffrée, avec relais de secours. Candidat :
+- Choix de Mode7 (2026-12-29) : entre amis, avec un code d'invitation. Pas de liste publique.
+- Moyen proposé : une connexion directe chiffrée, avec relais de secours. Candidat :
   [iroh](https://docs.iroh.computer/about/faq) (Rust), qui annonce environ 9 connexions sur 10 en direct.
 - Ses [relais publics](https://docs.iroh.computer/iroh-services/relays/public) sont gratuits, mais limités en débit,
   sans garantie, et réservés au développement et au loisir. Une diffusion large demanderait un relais à nous.
 - À dire aux joueurs : une connexion directe révèle leur adresse IP aux autres, un relais voit celle de tous.
-- Une liste publique de sessions demande un serveur, de la modération et une protection contre la triche.
 
 ## Accroches dans le code
 
