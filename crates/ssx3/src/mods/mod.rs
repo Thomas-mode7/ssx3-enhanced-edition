@@ -20,6 +20,8 @@ pub mod progression;
 pub mod qol;
 mod raster;
 pub mod visual_aids;
+pub mod wind;
+mod wind_synth;
 
 use ssx3_engine::ssx3_plugin::{HookError, Hooks};
 
@@ -73,6 +75,7 @@ pub const MODULES: &[&Module] = &[
     &visual_aids::MODULE,
     &free_solo::MODULE,
     &audio_engine::MODULE,
+    &wind::MODULE,
 ];
 
 #[cfg(test)]

@@ -7,6 +7,8 @@ One note per topic, so that work can resume without rereading past discussions. 
 - `rider-combo-effets.md`: bones, combo, particles, FS/BS stance.
 - `monde-rails-hors-piste.md`: rails, resets, snowflakes, scenery.
 - `audio-dj.md`: voices, music, language.
+- `music.md`: song sections and layers, custom songs.
+- `sfx.md`: sound effects, the Legacy / New wind.
 - `sauvegarde-progression.md`: memory card, outfits, Uber Tricks.
 - `camera-hud-cinematiques.md`: camera, HUD, cutscenes, global map.
 

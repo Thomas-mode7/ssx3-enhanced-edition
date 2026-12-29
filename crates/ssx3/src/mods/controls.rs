@@ -35,7 +35,7 @@ fn ui(ui: &mut egui::Ui, c: &mut ModsConfig) {
 }
 
 /// Every change to the controls is offered as Legacy (the original) or New.
-fn legacy_or_new(ui: &mut egui::Ui, label: &str, new: &mut bool) {
+pub(super) fn legacy_or_new(ui: &mut egui::Ui, label: &str, new: &mut bool) {
     ui.horizontal(|ui| {
         ui.radio_value(new, false, "Legacy");
         ui.radio_value(new, true, "New");
@@ -95,7 +95,7 @@ fn install(h: &mut Hooks<'_>) -> Result<(), HookError> {
 }
 
 /// Run `f` and put back the argument registers and the return address it used.
-fn keep_call<T>(c: &mut Cpu, f: impl FnOnce(&mut Cpu) -> T) -> T {
+pub(super) fn keep_call<T>(c: &mut Cpu, f: impl FnOnce(&mut Cpu) -> T) -> T {
     let saved = [A0, A1, A2, A3, RA].map(|r| (r, c.g[r][0]));
     let pc = c.pc;
     let v = f(c);
