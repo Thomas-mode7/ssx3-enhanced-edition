@@ -13,7 +13,7 @@ Corriger un exploit change l'équilibre du jeu : à proposer en option, pas d'of
 | Grinds comptés plusieurs fois | défis 25 à 27 et 64 | sauter et retomber sur le même rail compte un objet de plus | option |
 | Même sac compté plusieurs fois | défis 77 à 79 | rester près d'un seul sac suffit | option |
 | Points sans risque | défis de score sans chrono | press en rotation, handstand ou 180 sur place | option |
-| **Smurphy Trick** | freestyle | Monster Trick, courte pause, puis 180 ou autre Monster Trick : bonus complet malgré la répétition | **à conserver** (Mode7) : base du scoring |
+| **Smurphy Trick** | freestyle | Monster Trick, courte pause, puis 180 ou autre Monster Trick : bonus complet malgré la répétition | **à conserver** en Legacy, sans effet en New (Mode7) |
 | 180 compté double | barrières | un 180 vaut aussi « 180 to rail » ; x3 avec un nose press | option |
 | Wired 180 | rails | saut et direction en rythme pendant un nose press : x5 ou plus par réception | option |
 | Combo par press répétés | rails | basculer vite le stick droit : des centaines de petites figures (826x cité) | option |
@@ -27,8 +27,8 @@ Les trous et les raccourcis par Select sont interdits pour les records de Twin G
 
 ## Pénalité des figures répétées (décision de Mode7, 2026-12-29)
 
-Pouvoir la contourner par un input supplémentaire (Smurphy Trick) est la base de l'expérience de
-scoring : ne jamais le corriger. Réglage possible, pas codé :
+Le Smurphy Trick, qui la contourne par un input supplémentaire, est la base de l'expérience de
+scoring : il reste actif par défaut. Réglage demandé, pas codé :
 
 - **Legacy** (par défaut) : pénalité et contournement d'origine.
-- **New** : pas de pénalité du tout, une figure répétée garde sa valeur entière.
+- **New** : le Smurphy Trick est sans effet, une figure répétée est toujours pénalisée.
