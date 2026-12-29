@@ -2424,6 +2424,7 @@ dependencies = [
  "pollster",
  "serde",
  "serde_json",
+ "skrifa",
  "ssx3-audio",
  "ssx3-core",
  "ssx3-ee-rt",

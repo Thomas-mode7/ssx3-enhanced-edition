@@ -25,6 +25,7 @@ pub mod tm {
 
 /// TexInfo field offsets (0x58 bytes).
 pub mod ti {
+    pub const NAME: u32 = 0x04;
     pub const FORMAT: u32 = 0x0c;
     pub const BPP: u32 = 0x18;
     pub const PIXELS: u32 = 0x1c;

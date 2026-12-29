@@ -19,6 +19,9 @@ mod overlay;
 pub mod progression;
 pub mod qol;
 mod raster;
+mod ui_font;
+pub mod ui_hd;
+mod ui_image;
 pub mod visual_aids;
 
 use ssx3_engine::ssx3_plugin::{HookError, Hooks};
@@ -66,6 +69,7 @@ fn no_hooks(_: &mut Hooks<'_>) -> Result<(), HookError> {
 /// Every module, in the overlay's order.
 pub const MODULES: &[&Module] = &[
     &graphics_env::MODULE,
+    &ui_hd::MODULE,
     &controls::MODULE,
     &progression::MODULE,
     &qol::MODULE,
