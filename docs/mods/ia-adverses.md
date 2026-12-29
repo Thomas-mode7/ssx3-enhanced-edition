@@ -11,21 +11,46 @@ Lecture du code (base PS2). Rien n'est essayé en jeu ni codé.
 - Équipement : `Rider_GetEquippedBolts` 0x11bbe8 lit le profil du rider. Un CPU utilise le profil 2,
   donc sans doute la tenue par défaut (à confirmer).
 
-## Profils
+## Profils : un peloton de 50
 
-Données : `profils-riders.json`. Les styles sont des choix de départ, pas des données du jeu.
+Demande de Mode7 (2026-12-29) : 40 à 50 riders façon F-Zero, distingués par prénom, équipement et attributs ; un
+Mac tout en noir avec cagoule, équivalent de la voiture noire de Ridge Racer ; des « gêneurs ».
 
-- `attributs` : écart au niveau du peak, appliqué à 1/3, 2/3 puis 3/3 (peaks 1, 2, 3), arrondi. Le total reste nul
-  à chaque peak : même budget que l'original. Borner ensuite au maximum du personnage (0x5308e0).
-- `agressivite` et `figures` : écarts ajoutés aux valeurs de la place au départ ; moyenne nulle sur les dix.
-- `riposte` : chance de rendre un coup (0,25 à l'origine, 0x10da10). `raccourcis` : `should_take_shortcuts`.
-- `equipement` : vide tant que les identifiants ne sont pas lus sur le disque.
+Données : `profils-riders.json`, 10 originaux et 40 variantes (4 par personnage). Prénoms, styles et tenues sont
+des choix de départ, pas des données du jeu.
 
-Accroches, dans `ai_create_computer_riders` 0x129e20 (`ai_15.rs`) : après 0x10c9a8 pour les attributs, après
-0x10c758 pour les compétences. Personnage par `BE_GetRiderCharacter` 0x14a080. 0x10c758 est aussi appelée par les
-`Init` du rider : repartir des valeurs d'origine, ne pas cumuler les écarts.
+- `base` : personnage qui prête son corps, ses animations et sa voix. `theme` : tenue visée, en mots.
+  `equipement` : vide tant que les identifiants ne sont pas lus sur le disque.
+- `attributs` : écart au niveau du peak, appliqué à 1/3, 2/3 puis 3/3 (peaks 1, 2, 3), arrondi. Somme nulle à chaque
+  peak, sauf `boss`. Borner au maximum du personnage (0x5308e0).
+- `agressivite`, `figures` : écarts aux valeurs de la place au départ, à recentrer sur les 5 riders tirés pour ne pas
+  changer la difficulté moyenne. `riposte` : chance de rendre un coup (0,25 à l'origine, 0x10da10).
+- `raccourcis` : `should_take_shortcuts`. `gene` : 0 à 1, envie de barrer la route.
 
-À vérifier : l'ordre nom / indice des attributs ; que le profil 2 n'est jamais écrit dans la sauvegarde.
+### Ce que le code permet
+
+| Besoin | Accroche |
+|---|---|
+| Deux Mac différents dans la même course | Les attributs sont rangés par personnage, donc partagés. Répondre par rider dans `BECharInt_GetAttrib0..6` (0x148410 à 0x1488f0) et `..Factor` (0x148d80 à 0x149690), qui reçoivent l'indice du rider |
+| Tenue par rider | `Rider_GetEquippedBolts` 0x11bbe8 reçoit le rider : rendre la liste du profil |
+| Prénom affiché | `BE_GetRiderDisplayName` 0x14ee58, par rider. Voir aussi 0x14ee28 et 0x14ef00 |
+| Compétences | après 0x10c758 dans `ai_create_computer_riders` 0x129e20 (`ai_15.rs`). Repartir des valeurs d'origine : 0x10c758 est appelée plusieurs fois |
+
+Les apparences (planche, vêtements) sont chargées par rider, mais la mémoire de 5 tenues différentes reste à mesurer.
+Les commentaires et répliques garderont le nom du personnage de base.
+
+### Gêneurs
+
+À l'origine, un CPU ne barre pas la route : `CruiseChaseRider` 0x100f88 suit un autre CPU, `CruiseChaseRival`
+0x100b90 vise un point 3 m devant son rival. Le gêneur est donc une conduite nouvelle : viser un point devant le
+joueur, sur sa trajectoire, s'il est derrière et proche. Garde-fous proposés : un seul gêneur par course, action
+de quelques secondes puis pause, rien dans les derniers mètres, réglage Jamais / Parfois / Souvent.
+
+### Ombre, le Mac noir
+
+Plus fort partout (+3 au peak 3), sans rubber banding. Apparition rare proposée, puis tenue offerte s'il est battu.
+Le noir intégral demande une teinte ou des textures à part pour ce seul rider ; les textures de remplacement
+(`textures/replace`) toucheraient tous les Mac.
 
 ## Rubber banding
 
