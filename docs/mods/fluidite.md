@@ -1,0 +1,65 @@
+# Fluidité : idées et constats
+
+État au 2026-12-29, lu sur `main` (88b3d8a). Rien n'est encore codé. Le jeu n'a pas
+été lancé (il faut l'ISO) : les constats viennent du code, les gains restent à mesurer.
+Les idées de Mode7 seront ajoutées ici.
+
+## Déjà en place, à ne pas refaire
+
+- 60/120/144/240 Hz réels sans interpolation (`SSX3_TICK_HZ`), pacer verrouillé sur l'écran
+  quand la fréquence du jeu en est un multiple ou un sous-multiple.
+- Rattrapage si la machine est trop lente, son sans coupure (`SSX3_CATCHUP`).
+- Shaders précompilés et gardés entre deux lancements ; compilation de secours en arrière-plan.
+- Saut des vidéos d'intro (`SSX3_SKIP_MOVIES=1`), messages de carte mémoire raccourcis.
+- Démarrage direct dans une épreuve (`SSX3_EVENT`), sans titre ni menus.
+
+## Priorité 1 : gros effet, petit chantier
+
+| # | Idée | Constat dans le code | Effort |
+|---|---|---|---|
+| 1 | **Textures HD chargées en arrière-plan** : garder la texture d'origine affichée jusqu'à ce que la HD soit prête | `Renderer::texture` (`ssx3-gfx/src/lib.rs`) lit le PNG, le décode et calcule les mipmaps pendant le rendu, à la première apparition. Mesuré dans le cloud, par texture : 4 ms en 512², 19 ms en 1024², 83 ms en 2048². Une image à 60 Hz dure 16,7 ms | moyen |
+| 2 | **Redémarrage instantané** (maintenir un bouton) et attentes fixes retirées | `ssx3-game-main/src/gamestate.rs` : au moins 2 s au redémarrage (`GameStateRestartRace_Update`, 120), au moins 3 s au changement de pic (`overlay_step4`, 180). Garder les vraies attentes de chargement qui les accompagnent | petit |
+| 3 | **Avance rapide pendant les chargements** : ne plus attendre l'horloge | La lecture des fichiers est déjà immédiate (`native_files.rs`), mais les boucles de chargement avancent d'un pas par image du jeu (`gameloadjob.rs`, `cx.sleep(1)`), donc au rythme de l'écran. À traiter : le son pendant l'avance rapide | moyen |
+| 4 | **Latence réduite** : option « 1 image d'avance » | `present.rs` garde la valeur par défaut de wgpu, 2 images. Passer `desired_maximum_frame_latency` à 1 ; risque de saccades sur machine juste, donc en option | petit |
+| 5 | **Fréquence automatique** selon l'écran, à l'installation et au changement d'écran | La fréquence de l'écran n'est lue qu'à l'ouverture (`ssx3/src/lib.rs`, `resumed`). Le jeu démarre à 60 Hz : sur un écran 144 Hz les images tombent irrégulièrement | petit |
+
+## Priorité 2 : moins d'interruptions
+
+| # | Idée | Constat | Effort |
+|---|---|---|---|
+| 6 | **Téléportation sans chargement dans un même pic** | L'état 15 `WarpToEvent` place déjà le rider sur un repère avec un fondu de 1 s. Le brancher sur la carte ; changer de pic demande un vrai chargement | moyen |
+| 7 | **Reprise directe** : relancer le jeu là où on l'a quitté | `event_boot.rs` sait déjà sauter le titre et les menus, mais avec le profil par défaut : il faut y ajouter le chargement de la sauvegarde | moyen |
+| 8 | **Boutique et sauvegarde dans la pause**, plus de détour par le lodge | `BEEconInt_BuyAttribute` (0x150c20) fait l'achat ; écrire via les fonctions de sauvegarde du jeu | moyen |
+| 9 | **Sauvegarde automatique** après chaque épreuve, avec copie de secours | Écriture par `ssx3-mc` ; jamais pendant la course | moyen |
+| 10 | **Tout passer d'un bouton** : hélico, survol, carte de course, podium | `event_boot::pad_buttons` appuie déjà à la place du joueur sur le survol et la carte de course | petit |
+| 11 | **Point de retour** en Free Solo : poser un repère, y revenir aussitôt | Même mécanisme que l'idée 6 (`Rider_PlaceAtMarker`) | moyen |
+
+## Priorité 3 : confort et marge de performance
+
+| # | Idée | Constat | Effort |
+|---|---|---|---|
+| 12 | **Vibrations de la manette** | Le jeu calcule encore la force (`Player_PulseRumble`), mais rien ne la transmet à la manette dans le front end | petit |
+| 13 | **Résolution dynamique** : baisser la 3D quelques instants plutôt que perdre des images, HUD net | Demande de séparer la 3D et le HUD (`docs/investigation/native-upscaling.md`) | gros |
+| 14 | **Préréglages selon la machine** (NUC, PS5 Linux) avec courbe des temps d'image dans l'overlay | L'overlay affiche déjà des compteurs dans la console : images répétées, rattrapages, trous audio | petit |
+| 15 | **Vulkan de préférence sous Windows** | Le cache de shaders du pilote n'existe dans wgpu 31 que pour Vulkan, pas pour DX12. À comparer sur le NUC avant de l'imposer | petit |
+| 16 | **Textures compressées (BC7)** pour les packs HD | Tout est envoyé en RGBA8 : environ 4 fois plus de mémoire vidéo que BC7 | moyen |
+
+## Pièges
+
+- La section 5 du CLAUDE.md (LOD x6, `z_far` x4) va contre la fluidité : la mesurer sur chaque
+  machine, et baisser d'abord ces réglages si le jeu ralentit.
+- Avance rapide et rattrapage changent le nombre de pas de jeu : désactivés pour les replays et
+  les tests, qui exigent une RAM identique.
+- Une sauvegarde d'état brute de la mémoire (« save state ») est à éviter : une partie de l'état
+  du jeu vit maintenant en Rust, hors de la RAM PS2.
+
+## Mesurer avant et après
+
+Même course (`SSX3_EVENT=ARA1`), 60 puis 120 Hz, avec et sans pack HD : images les plus lentes
+(1 % et 0,1 %), « repeated images » et « catch-up VSyncs » de la console, durées de lancement,
+de redémarrage et de changement de pic.
+
+## Ordre conseillé
+
+2, 4, 5 (rapides), puis 1 avant d'installer un gros pack HD, puis 3. Les idées 6 à 10 vont dans
+`qol.rs` (jour 2 de la roadmap).
