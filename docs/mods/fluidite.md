@@ -2,7 +2,8 @@
 
 État au 2026-12-29, lu sur `main` (88b3d8a). Rien n'est encore codé. Le jeu n'a pas
 été lancé (il faut l'ISO) : les constats viennent du code, les gains restent à mesurer.
-Les idées de Mode7 sont marquées « Mode7 » ; les prochaines s'ajoutent ici.
+Voir aussi `controles.md` (coup de poing, rails) et `aides-visuelles.md` (Out of Bounds,
+minimap, flocons).
 
 ## Déjà en place, à ne pas refaire
 

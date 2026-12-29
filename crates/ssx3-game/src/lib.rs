@@ -39,6 +39,8 @@ mod menu_flakes;
 mod menu_layout;
 mod native_fe;
 pub use ssx3_game_base::mmi;
+/// The Definitive Edition's gameplay changes.
+pub mod mods;
 pub mod movie;
 pub mod packetless;
 pub use ssx3_game_base::ps2f;

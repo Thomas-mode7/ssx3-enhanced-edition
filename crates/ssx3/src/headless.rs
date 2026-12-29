@@ -19,6 +19,7 @@ use ssx3_core::png;
 /// this build.
 pub fn run(plugins: Vec<Box<dyn ssx3_engine::ssx3_plugin::Plugin>>) {
     ssx3_engine::init_paths(None, None, true);
+    ssx3_game::mods::default_off();
     let args: Vec<String> = std::env::args().collect();
     let frames: u64 = args.get(1).and_then(|s| s.parse().ok()).unwrap_or(300);
     let slow_ms: Option<f64> =

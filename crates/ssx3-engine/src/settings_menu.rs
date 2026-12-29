@@ -197,6 +197,20 @@ pub const ITEMS: &[Item<'static>] = &[
         live: false,
         debug: false,
     },
+    Item {
+        key: "SSX3_AIR_PUNCH",
+        label: "Punch at take-off",
+        choices: &[("", "Release"), ("0", "Original")],
+        live: true,
+        debug: false,
+    },
+    Item {
+        key: "SSX3_RAIL_ASSIST",
+        label: "Ground rail catch",
+        choices: &[("", "Wider"), ("0", "Original")],
+        live: true,
+        debug: false,
+    },
     // Debug: the real-time lighting's views and switches (the renderer's
     // debug knobs, `ssx3_gfx::DEBUG_KNOBS`, `docs/options.md`). Last, set
     // apart when drawn, and not saved: they last for this run.

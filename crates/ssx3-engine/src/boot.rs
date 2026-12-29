@@ -119,6 +119,8 @@ pub(crate) fn boot(
     ssx3_game::game::fe::pluginmenu::install();
     // Plugin events stay out of the player's career and save (nothing without events).
     ssx3_game::career_guard::install();
+    // The Definitive Edition's gameplay changes.
+    ssx3_game::mods::install();
     // Plugins, phase 2: hooks wrap what the installers above left in the slots.
     crate::plugins::install_hooks(&mut plugins, &code_plugins);
     // Recompiled IOP sound modules; used when SSX3_IOP=1 (see iop_bridge.rs).
