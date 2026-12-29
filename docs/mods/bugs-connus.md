@@ -1,18 +1,26 @@
 # Bugs et exploits connus du jeu d'origine
 
-Source : gondee, « SSX 3 Complete FAQ » v1.0 (GameFAQs 26460), reformulée. Non reproduits.
+Source : FAQ de gondee v1.0 (26460) et ses Monster Tricks v1.0 (PS2), reformulées. Non reproduits.
 Corriger un exploit change l'équilibre du jeu : à proposer en option, pas d'office.
 
 | Bug | Où | Déclenchement et effet | Avis |
 |---|---|---|---|
-| **Blocage du jeu** | Snow Jam | sortir par un trou de la limite, Select trop tard : réapparition entre Snow Jam et Metro-City, le jeu peut figer | à corriger |
-| Trous dans la limite de piste | certains endroits, course | chute sans fin, puis Select replace plus loin | à corriger avec le précédent |
-| Select qui fait avancer | certains endroits, course | le replacement est en avant de la sortie | ne pas toucher : Mode7 veut le Select d'origine |
-| Smurphy Trick | freestyle | Monster Trick, courte pause, puis 180 ou Monster Trick : bonus complet malgré la répétition | option |
-| 180 compté double | barrières | chaque 180 vaut deux figures, boost très rapide | option |
+| **Blocage du jeu** | Snow Jam | sortir du monde puis Select trop tard : réapparition hors de l'épreuve, le jeu fige | à corriger |
+| Trou dans la limite | Snow Jam | après la petite fosse, avant le rail bleu : la butte aux arbres à droite permet de sauter la limite. Chute sans fin ; Select après 12 à 14 s replace plus loin | à corriger avec le précédent |
+| Affichage de la progression | Snow Jam | pendant cette chute, le pourcentage avance de 24 % à 30 % | même cause |
+| Select qui fait avancer | Ruthless Ridge, Ruthless, Intimidator, Gravitude, Metro-City | à certains endroits, le replacement est en avant | ne pas toucher : Mode7 veut le Select d'origine |
+| Temps en l'air par Select | défi 82 (Much-2-Much) | Select répété : chaque retombée compte dans les 23 s | ne pas toucher (Select) |
+| Grinds comptés plusieurs fois | défis 25 à 27 et 64 | sauter et retomber sur le même rail compte un objet de plus | option |
+| Même sac compté plusieurs fois | défis 77 à 79 | rester près d'un seul sac suffit | option |
+| Points sans risque | défis de score sans chrono | press en rotation, handstand ou 180 sur place | option |
+| Smurphy Trick | freestyle | Monster Trick, courte pause, puis 180 ou autre Monster Trick : bonus complet malgré la répétition | option |
+| 180 compté double | barrières | un 180 vaut aussi « 180 to rail » ; x3 avec un nose press | option |
 | Wired 180 | rails | saut et direction en rythme pendant un nose press : x5 ou plus par réception | option |
-| Rotation plus rapide en tapotant | en l'air | tapoter la direction du prewind tourne plus vite que la maintenir | garder |
+| Combo par press répétés | rails | basculer vite le stick droit : des centaines de petites figures (826x cité) | option |
+| Rotation plus rapide en tapotant | en l'air | la correction automatique finit le tour plus vite que la rotation normale | garder |
 | Réception sans ralentissement | course | press ou Croix maintenue à la réception évite l'animation | garder |
-| Poussée contre un rival | course | frapper au moment de son coup donne boost et vitesse ; cause inconnue | garder |
+| Prewind impossible à annuler | au sol | une fois Croix tenue, il faut sauter | option Legacy / New |
+| Poussée contre un rival | course | frapper au moment de son coup donne boost et vitesse | garder |
+| Caméra instable | Schizophrenia | dans les pipes latéraux, surtout vers les 2/5 de la descente | à examiner |
 
-Certains de ces exploits sont interdits pour les records de Twin Galaxies (trous et Select).
+Les trous et les raccourcis par Select sont interdits pour les records de Twin Galaxies.

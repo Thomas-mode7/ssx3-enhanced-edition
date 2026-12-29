@@ -25,4 +25,18 @@ Coût d'un point pour les sept attributs à la fois :
 |---|---|---|---|---|---|---|---|---|---|---|
 | $ | 8 750 | 17 500 | 26 250 | 35 000 | 43 750 | 52 500 | 61 250 | 70 000 | 87 500 | 175 000 |
 
-Total : 577 500 $ d'après ce tableau, « environ 574 000 $ » d'après le texte de la même FAQ.
+Total : 577 500 $ (vix et E. Robertson ; le texte de gondee arrondit à 574 000 $). Une unité vaut 0,2 et
+coûte de 250 $ (jusqu'à 2) à 5 000 $ (jusqu'à 11).
+
+## Icônes des pistes
+
+| Icône | Effet |
+|---|---|
+| Éclair jaune | vitesse maximale un court moment, sans boost |
+| Flèches violettes | rotation bien plus rapide pour un saut |
+| Boule à pointes jaune, carré bleu, losange blanc, losange noir | 2 000, 3 000, 5 000, 10 000 points |
+| X jaune, bleu, blanc, noir | multiplie la figure par 2, 3, 5, 10 (pas la cagnotte du combo) |
+
+## Bonus de style (vtp v1.51, GameCube)
+Grab tenu 4 à 5 s : 4 000. Long rail : 5 000. Long handplant : 2 000. Long press : 1 000. Six secondes
+en l'air : 5 000. Le combo est donné pour 2 s par gondee, 3 s par E. Robertson : à lire dans le code.

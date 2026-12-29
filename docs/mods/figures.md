@@ -1,9 +1,9 @@
 # Figures : manipulations PS2
 
-Sources, reformulées : **G** = « SSX 3 Complete FAQ » de gondee, v1.0 (GameFAQs 26460 ; PS2, Xbox,
-GameCube, seules les commandes PS2 sont reprises) ; **N** = FAQ PS2 de Derin Spector (Neoseeker 69371).
-Rien n'a été vérifié en jeu. `?` = la source se contredit ou ne dit rien : ne pas afficher d'aide.
-Les noms sont ceux des FAQ ; l'orthographe exacte du jeu est à relever sur le disque.
+Sources, reformulées : « SSX 3 Complete FAQ » v1.0 (**G**, GameFAQs 26460) et « Monster Tricks FAQ »
+v1.0 (**M**) de gondee, PS2 ; « Tricks FAQ » v1.51 de vtp (**V**) et FAQ v0.1 d'Erick Robertson (**R**),
+toutes deux **GameCube**, boutons convertis avec `touches.md` ; liste PS2 de vix. Rien n'a été vérifié en jeu.
+`?` = sources en désaccord ou muettes : ne pas afficher d'aide. Orthographe exacte à relever sur le disque.
 
 ## Bases
 
@@ -12,13 +12,17 @@ Les noms sont ceux des FAQ ; l'orthographe exacte du jeu est à relever sur le d
 | Sauter | Croix | maintenir pour s'accroupir, relâcher pour sauter |
 | Prewind | Croix + direction | maintenir la direction avec Croix avant le saut |
 | Backflip | Bas | prewind, puis garder Bas en l'air |
-| Frontflip | Haut | comme le backflip (N seulement) |
+| Frontflip | Haut | comme le backflip |
 | Spin | Gauche ou Droite | prewind, puis garder la direction |
-| Late flip | Haut, une fois en l'air | G ne décrit que Haut |
-| Late spin | en l'air, ne garder qu'une des deux directions du prewind | |
+| Late flip / late spin | partir en diagonale, puis ne garder que la direction du flip / du spin | bonus de style |
 | Stall | prewind d'un côté, puis maintenir le côté opposé en l'air | plus c'est long, plus ça rapporte |
-| Rodeo, Misty | `?` | cités sans manipulation |
-| « to Late X » | `?` | finir sur la prise X ; aucun détail donné |
+| Rodeo | Bas + côté | 1 backflip + spin de 540 à 1080 ; prewind en diagonale, puis relâcher en l'air |
+| Misty | Haut + côté | 1 frontflip + spin de 540 à 1080 ; idem |
+| Rodeo ou Misty 720, 900 | idem, puis le côté seul un instant | ajoute un ou deux demi-tours |
+| « A to Late X » | finir A, puis faire X | relâcher X avant la réception |
+
+Un spin compte par demi-tour : 180 = 1, 360 = 2, 540 = 3, 720 = 4, 900 = 5, 1080 = 6. Flips et spins
+peuvent se faire l'un après l'autre. Tapoter la direction tourne plus vite que la maintenir.
 
 **Frontside / Backside** dépend du rider, et s'inverse en switch :
 
@@ -57,20 +61,27 @@ la figure **équipée** : pour les niveaux 2 et 3, lire l'équipement du rider.
 | Boutons | Niveau 1 (fixe) | Niveau 2 (10 000 $) | Niveau 3 (15 000 $) |
 |---|---|---|---|
 | L1 + Carré | Reach Around, Mahogany | Jib-O, Indian | Hand in Hand, Kort Martial |
-| L2 + Carré | Clean Sweep, Counter Point | Bar Hop, SSXorcist | dnL (ou dnL Flipit), Katana `?` |
+| L2 + Carré | Clean Sweep, Counter Point | Bar Hop, SSXorcist | dnL Flipit (« dnL » dans G), Katana |
 | R1 + Carré | Springer, Tricky Flicky | G-Money, Superman | Smithereen, Torpedo |
 | R2 + Carré | Extended Play, Can Opener | Mattrickulater, Karolicker | Judo, dnL Boost |
-| L1+L2 + Carré | Big Unit, Kickin A' | Madonna, Vacation | Footloose `?`, Trickitello |
+| L1+L2 + Carré | Big Unit, Kickin A' | Madonna, Vacation | Footloose, Trickitello |
 | R1+R2 + Carré | Amazing Spenco, Jay Tear | Morgan Grinder, Slinger | Svelton, Lukeloo |
 
-Ubers à 30 000 $ : G se contredit sur leurs boutons d'un tableau à l'autre, `?` pour tous.
+Ubers à 30 000 $, un par rider :
 
-- Tailgrab (R1+R2) selon le tableau des prix, Nosegrab (L1+L2) selon l'autre : Acrobat, Superman
-  Barspin, Capo, Banger, Pommel Me.
-- Nosegrab (L1+L2) selon le tableau des prix, Tailgrab (R1+R2) selon l'autre : Walking the Dog,
-  Sugar Rush, Pirouette, Guillotine. LaLaLa Lock Step : Nosegrab, sans contradiction relevée.
-- Même doute, plus léger, pour Katana (Stalefish dans un tableau) et Footloose (Tailgrab).
-- Ubers des riders cachés, boutons non donnés : Ball O Fun, Old School Funk, Nibbler, Dirt Nap.
+| Boutons | Ubers (rider) |
+|---|---|
+| L1+L2 + Carré | Acrobat (Viggo), Superman Barspin (Moby), Capo (Allegra), Banger (Nate), Pommel Me (Zoe) |
+| R1+R2 + Carré | Walking the Dog (Mac), Sugar Rush (Griff), LaLaLa Lock Step (Elise), Pirouette Grind (Kaori), Guillotine (Psymon) |
+
+Riders cachés (G) : Nibbler (Canhuck), Old School Funk (Stretch) et Dirt Nap (Gutless) sur L1+L2 ;
+Ball O Fun (Snowballs) sur R1+R2.
+
+Désaccords tranchés par le nombre de sources :
+- 30 000 $ : le tableau des prix de G inverse les deux lignes ; son tableau des durées, V et R donnent
+  celles-ci.
+- Katana sur L2 : G (prix), V et R. M et un tableau de G la mettent sur R1, sans doute par erreur.
+- Footloose sur L1+L2 : G (prix), M, V et R ; un tableau de G la répète sous R1+R2.
 
 Niveau 1 par rider (Big Unit / Kickin A' et Amazing Spenco / Jay Tear : répartition non relevée) :
 
@@ -91,7 +102,10 @@ Niveau 1 par rider (Big Unit / Kickin A' et Amazing Spenco / Jay Tear : réparti
 
 | Figure | Boutons | Maintenir / relâcher |
 |---|---|---|
-| Uber de rail : Rail Handstand, Rail Edge Grind, Rail Butt Stand, Rail Foot Surf | L1, L2, R1 ou R2 sur un rail, boost niveau 1 ; quel bouton pour laquelle : `?` | ne s'interrompt pas |
+| Rail Butt Stand | L2 sur un rail, boost niveau 1 | se maintient ; ne s'interrompt pas |
+| Rail Edge Grind | L1 sur un rail | idem |
+| Rail Handstand | R1 sur un rail | idem |
+| Rail Foot Surf | R2 sur un rail | idem ; bouton déduit par élimination |
 | Nose press / nose grind | stick droit Haut | maintenir (sol / rail) |
 | Tail press / tail grind | stick droit Bas | maintenir (sol / rail) |
 | Butter, Like Butter, Sweet Butter | press + rotation | de plus en plus de tours |
@@ -100,7 +114,7 @@ Niveau 1 par rider (Big Unit / Kickin A' et Amazing Spenco / Jay Tear : réparti
 | Handplant bref (handspring) | Rond | relâcher vite |
 | Handplant long (handstand) | Rond | maintenir ; équilibre au stick gauche |
 
-Rond pour le handplant : G le dit dans sa section avancée, pas dans son tableau des commandes.
+Boutons des Ubers de rail : V (GameCube, convertis). Handplant : Rond, ou Triangle selon les réglages (G).
 
 ## Monster Tricks (24, autant que la table du jeu)
 
@@ -132,3 +146,20 @@ Prises : voir les tableaux plus haut. Le bonus complet n'est donné que la premi
 | Autopilot Off | Double Backflip Vacation to Late NIFTY Shifty | 20 000 |
 | The Automator | BS 360 NIFTY Shifty to Late Footloose | 20 000 |
 | Placebo | BS 540 Indy to Late Trickitello | 20 000 |
+
+V donne 20 000 pour Yellowcard, contre 10 000 dans G et M. Le côté du spin (FS ou BS) est obligatoire.
+
+## Déblocage des noms de Monster Tricks (vix et G)
+
+Par un exploit de carrière, en compétition dans Conquer the Mountain :
+
+| Exploit | Paliers | Monster Tricks, dans l'ordre |
+|---|---|---|
+| Rester sur un rail | 25, 120, 300 m | Da Housecat, Thrice, Swollen Member |
+| Tenir un handplant | 3, 5, 8 s | Yellowcard, Alpine Star, MxPx |
+| Rester en l'air | 5, 8, 9 s | Aphrodite, Ultimate dnL Boost, Deepsky |
+| Faire tomber des rivaux en une course | 3, 6, 10 | Fischerspooner, Basement Jaxx, N.E.R.D Fly or Die |
+| Ubers de rail en une épreuve | 5, 8, 10 | Finger 11, Autopilot Off, The Automator |
+| Ubers en une épreuve (Super Ubers selon vix) | 5, 8, 10 | Black Eyed Peas, Placebo, Overseer |
+| Points en une épreuve | 150 000, 500 000, 1 000 000 | Chemical Brother, Ultimate dnL FlipIt, X-Ecutioner |
+| Combo en une épreuve | x10, x20, x100 | Audio Bully, Stoneage, Juana's Addiction |
