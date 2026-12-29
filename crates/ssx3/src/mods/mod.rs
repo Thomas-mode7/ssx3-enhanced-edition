@@ -19,6 +19,7 @@ mod overlay;
 pub mod progression;
 pub mod qol;
 mod raster;
+pub mod saves;
 pub mod visual_aids;
 
 use ssx3_engine::ssx3_plugin::{HookError, Hooks};
@@ -69,6 +70,7 @@ pub const MODULES: &[&Module] = &[
     &controls::MODULE,
     &progression::MODULE,
     &qol::MODULE,
+    &saves::MODULE,
     &combo_vfx::MODULE,
     &visual_aids::MODULE,
     &free_solo::MODULE,

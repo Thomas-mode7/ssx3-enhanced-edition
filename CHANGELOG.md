@@ -8,5 +8,6 @@ Changes made by this edition, compared with `andersfischernielsen/ssx3-decomp`.
 - Configuration overlay (F2, or L3+R3 on a controller).
 - Panoramas: fog, level-of-detail distance, far plane, "PS2 Origine" and "PS5 Panorama HD" presets. Not yet checked in game.
 - Controls, as Legacy / New: punch released at take-off, wider rail catch on the ground. Not yet checked in game.
+- Quick save (F5) and load (F9) in the pause menu, in a file apart from the memory card. Loading is refused during an event or a challenge. Not yet checked in game.
 - Switches for the modules to come (progression, quality of life, combo, visual aids, Free Solo, audio), with no effect for now.
 - `CLAUDE.md`, `ROADMAP.md` and the notes in `docs/mods/`.

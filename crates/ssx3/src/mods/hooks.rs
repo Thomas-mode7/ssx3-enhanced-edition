@@ -7,7 +7,7 @@ use ssx3_engine::ssx3_plugin::{HookError, Hooks, Plugin};
 use winit::event::WindowEvent;
 use winit::window::Window;
 
-use super::{MODULES, config, overlay};
+use super::{MODULES, config, overlay, saves};
 use crate::present::Presenter;
 
 /// The mods as one Rust plugin, so that the engine installs their hooks last
@@ -46,9 +46,14 @@ pub fn overlay_open() -> bool {
     overlay::with(|o| o.is_open())
 }
 
-/// F2, and the overlay's keys and mouse. True: the event is used up.
+/// F2, the overlay's keys and mouse, then the keys of the mods. True: the
+/// event is used up.
 pub fn window_event(window: Option<&Window>, engine: &mut Engine, event: &WindowEvent) -> bool {
-    overlay::with(|o| o.window_event(window, engine, event))
+    if overlay::with(|o| o.window_event(window, engine, event)) {
+        return true;
+    }
+    saves::window_event(event);
+    false
 }
 
 /// L3+R3 on pad 1 while the game runs (`buttons`: libpad bits).

@@ -64,6 +64,13 @@ section! {
 }
 
 section! {
+    /// `saves.rs`.
+    Saves {
+        quick_save: bool = true,
+    }
+}
+
+section! {
     /// `combo_vfx.rs`: the multipliers the flames start at.
     ComboVfx {
         enabled: bool = false,
@@ -127,6 +134,7 @@ section! {
         controls: Controls = Controls::default(),
         progression: Progression = Progression::default(),
         qol: Qol = Qol::default(),
+        saves: Saves = Saves::default(),
         combo_vfx: ComboVfx = ComboVfx::default(),
         visual_aids: VisualAids = VisualAids::default(),
         free_solo: FreeSolo = FreeSolo::default(),

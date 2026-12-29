@@ -1,6 +1,6 @@
 # Smoothness: ideas and findings
 
-As of 2026-12-29, read from `main` (88b3d8a). Only part D is written in code. The game has not been
+As of 2026-12-29, read from `main`. Only part D is written in code. The game has not been
 run (that needs the disc image): the findings come from the code, the gains are still to be measured.
 See also `controls.md` (punch, rails) and `visual-aids.md` (Out of Bounds, minimap,
 snowflakes).
@@ -111,7 +111,7 @@ available. Ideas A, B and 6 to 10 go into `qol.rs`.
 
 ## D. Save/load and attributes in the pause menu
 
-Coded (`mods/saves.rs`, `SSX3_QUICK_SAVE`), not tried in game yet: with the pause menu open, F5 saves
+Coded (`crates/ssx3/src/mods/saves.rs`, `saves.quick_save` in `saves/ssx3-mods.json`), not tried in game yet: with the pause menu open, F5 saves
 player 1's career and F9 loads it back.
 - Same format as the memory card: `BESaveInt_BuildProfileSave` (0x152950) and `LoadProfileSave`
   (0x152de0, checks the checksum). The block of `BELibrary_WriteSaveData` belongs to replays, not to
@@ -134,4 +134,5 @@ Reloading the rider does not seem necessary, to be confirmed with the disc image
 - the purchase only writes the saved copy (+0xbdf), then calls a virtual function of `BECharInt`.
   Probably `BECharInt_Reset` (0x148098), which copies the saved values to the live table. The virtual
   table is in the executable: without the disc image this link is a guess.
-Same rule planned for F9: no load during an event or a challenge (not coded yet).
+Same rule for F9, coded: the load needs race state 2 (free ride, `Ai::state`) and no current mission
+(`WScriptMan_GetCurrentMission`, 0x30aeb8). F5 works everywhere.

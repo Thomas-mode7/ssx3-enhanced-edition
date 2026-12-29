@@ -1,12 +1,12 @@
 # Controls: punch and rails
 
-Requested on 2026-12-29. Coded in `crates/ssx3-game/src/mods/controls.rs`, tested without the game (no
+Requested on 2026-12-29. Coded in `crates/ssx3/src/mods/controls.rs`, tested without the game (no
 disc image): **the feel is still to be checked in game**. Local players only, computer riders keep the
-original. Legacy / New settings in the F10 overlay, applied at once.
+original. Legacy / New settings in the F2 overlay, applied at once.
 
 Project rule: every change to the controls has a Legacy / New option.
 
-## Punch at take-off (`SSX3_AIR_PUNCH`, `0` = Legacy)
+## Punch at take-off (`controls.air_punch`, `false` = Legacy)
 
 - Cause: in the air, `RiderNaturalAirSub_HandleInput` (0x12f730) stops as long as the button is held
   (`is_punch_held`). No rail, no handplant, no move to the Spin state (5), the one for tricks.
@@ -16,7 +16,7 @@ Project rule: every change to the controls has a Legacy / New option.
   the punch.
 - An ollie goes through another state (Prewind) and is not changed.
 
-## Rail catch on the ground (`SSX3_RAIL_ASSIST`, `0` = Legacy)
+## Rail catch on the ground (`controls.rail_assist`, `false` = Legacy)
 
 - Cause: the board catches a rail within 30 units (`Rider_ProbeRail`, 0x1086b8), but the body hits it
   within 50 (`Rider_HandleWallRailContact`, 0x106f78). In between, the rider trips.
@@ -27,5 +27,5 @@ Project rule: every change to the controls has a Legacy / New option.
 
 ## Tests
 
-`cargo test -p ssx3-game --lib mods::`. Headless runs play the original by default
-(`mods::default_off`), so that replays stay identical.
+`cargo test -p ssx3 --lib mods::`. Headless runs play the original by default
+(unless `SSX3_MODS_CONFIG` names a configuration), so that replays stay identical.
