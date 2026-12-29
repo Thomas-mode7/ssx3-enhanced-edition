@@ -49,6 +49,14 @@ rivaux sont simulés : 1 seul vrai sur la piste en slopestyle, aucun en big air 
 scores sont tirés au sort. Le podium du jeu risque donc d'y manquer d'acteurs, même avec un seul joueur.
 Le freestyle à deux humains existe déjà (`cGMMPSlopeHandler`).
 
+## Réglages des adversaires
+
+Demandé par Mode7 (2026-12-29) : les réglages des adversaires sont débrayables ici, jusqu'à un peloton
+composé uniquement de gêneurs. Écran Winter Games : nombre de CPU, niveau, choix du peloton (au hasard,
+à la main, que des gêneurs), gêneurs Jamais / Parfois / Souvent / Tous. La limite d'un gêneur par course
+ne vaut que hors de ce mode. Profils et comportements : `profils-riders.json` et `ia-adverses.md` (PR 3) ;
+ce mode ne fait que les exposer.
+
 ## Étapes
 
 1. Une épreuve lancée depuis un menu, avec attributs et jauge.
@@ -56,5 +64,6 @@ Le freestyle à deux humains existe déjà (`cGMMPSlopeHandler`).
 3. Podium après chaque épreuve.
 4. Tour par tour.
 5. Réglages abusés, figures interdites, chrono.
+6. Réglages des adversaires, quand ceux de la PR 3 sont codés.
 
 Le code ira dans `crates/ssx3/src/mods/` (branche `directors-cut`), une fois sur GitHub.
