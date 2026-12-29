@@ -32,3 +32,4 @@ scoring : il reste actif par défaut. Réglage demandé, pas codé :
 
 - **Legacy** (par défaut) : pénalité et contournement d'origine.
 - **New** : le Smurphy Trick est sans effet, une figure répétée est toujours pénalisée.
+  Deux Monster Tricks identiques dans le même saut : la seconde est pénalisée.
