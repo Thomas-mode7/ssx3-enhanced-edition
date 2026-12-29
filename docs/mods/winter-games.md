@@ -52,8 +52,12 @@ Le freestyle à deux humains existe déjà (`cGMMPSlopeHandler`).
 ## Réglages des adversaires
 
 Demandé par Mode7 (2026-12-29) : les réglages des adversaires sont débrayables ici, jusqu'à un peloton
-composé uniquement de gêneurs. Écran Winter Games : nombre de CPU, niveau, choix du peloton (au hasard,
-à la main, que des gêneurs), gêneurs Jamais / Parfois / Souvent / Tous. La limite d'un gêneur par course
+composé uniquement de gêneurs. Écran Winter Games (valeurs proposées, pas encore validées) :
+- peloton : mélangé, un seul rôle, persos cachés, cinq fois le même rider, cinq riders choisis ;
+- gêneurs : Jamais, Parfois, Souvent, En permanence ;
+- niveau des CPU, et rubber banding : Origine, Désactivé, Équitable.
+
+La limite d'un gêneur par course
 ne vaut que hors de ce mode. Profils et comportements : `profils-riders.json` et `ia-adverses.md` (PR 3) ;
 ce mode ne fait que les exposer.
 
