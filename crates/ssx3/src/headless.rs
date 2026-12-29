@@ -75,7 +75,7 @@ pub fn run(plugins: Vec<Box<dyn ssx3_engine::ssx3_plugin::Plugin>>) {
         skip_movies: true,
         short_memcard_screens: false,
         audio: Audio::Off,
-        plugins,
+        plugins: crate::mods::hooks::headless_plugins(plugins),
         ..EngineConfig::new(Box::new(EnvSettings))
     });
     let gfx = engine.renderer().cloned();
