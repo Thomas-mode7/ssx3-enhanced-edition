@@ -1,8 +1,8 @@
 # Challenge instructions: trick inputs and slalom arrow
 
 Requested on 2026-12-29. Studied in the code, nothing is coded or seen in game.
-The inputs come from `figures.md` and `defis.md` (PR 2). Show nothing for those marked `?`. The full
-list of the 88 challenges is in `defis.md`, with the help that fits each one (input or arrow).
+The inputs come from `tricks.md` and `challenges.md` (PR 2). Show nothing for those marked `?`. The full
+list of the 88 challenges is in `challenges.md`, with the help that fits each one (input or arrow).
 
 ## A. Input under the requested trick
 
@@ -50,5 +50,5 @@ The challenge numbers, gates and hoops above are facts restated from these guide
 - [Guide and Walkthrough (PS2)](https://gamefaqs.gamespot.com/ps2/914646-ssx-3/faqs/26460) by gondee
 - [Game Checklist (PS2)](https://gamefaqs.gamespot.com/ps2/914646-ssx-3/faqs/26740) by vix
 
-The trick inputs come from the guides credited in the notes of PR 2. When inputs go into the code, credit
+The trick inputs come from the guides credited in `credits.md` (PR 2). When inputs go into the code, credit
 their guides, with links, beside the data.

@@ -34,7 +34,7 @@ Computer riders and replays keep the original.
 
 ## Bugs fixed on the way
 
-The Snow Jam recoveries listed in `bugs-connus.md` (PR 2) also land too far ahead or outside the event:
+The Snow Jam recoveries listed in `known-bugs.md` (PR 2) also land too far ahead or outside the event:
 step 5 should cover them. To be confirmed.
 
 ## To check with the disc image
