@@ -1,6 +1,39 @@
 # AI riders: profiles, rubber banding, multi-rider events
 
-From reading the code (PS2 base). Nothing here is coded or tried in game yet.
+From reading the code (PS2 base). The first part is coded in `crates/ssx3/src/mods/ai_riders.rs` (F2, "Adversaires");
+its hooks have unit tests but nothing has been tried in game yet.
+
+## Coded
+
+| Setting (`ai_riders` in `ssx3-mods.json`) | Values (default first) |
+|---|---|
+| `rubber_band` | `fair`, `off`, `original` |
+| `freeze_difficulty` | `false`, `true`: wins and losses no longer change the hidden difficulty |
+| `personalities` | `true`, `false`: profiles on or off |
+| `field` | `mixed`, `originals`, `speeders`, `freestylers`, `technicians`, `brawlers`, `blockers` |
+| `blockers` | `sometimes` (3 s out of 15), `often` (5 s out of 10), `always`, `never` |
+
+- **The game's line-up is never changed**: bodies, outfits and names stay those of its own draw. A profile only answers
+  for a CPU rider when the game asks for its attributes or skills. Nothing goes into the save.
+- Which profile: from the character (or the hidden appearance, matched by its short name in 0x43fa38) and a draw number
+  taken from the race's line-up, so a rider keeps its profile through the heats. An unknown hidden rider stays neutral.
+- A field of one role gives that role to every CPU rider, whatever its body. Another module, such as Winter Games, only
+  has to set `field` and `blockers`.
+- CPU rider: `BE_GetRiderProfile` 0x14a0e0 answers 2.
+- Fair: the gap to the player adds at most 15 to the aggression (0 to 100) and 0.15 to the trick skill (0 to 1), full at
+  500 m; it fades out between 1500 m and 500 m from the finish. The speed is never touched.
+- Blocking: the player less than 20 m behind, more than 300 m from the finish. The rider gets the game's own grudge
+  (`pissed_off`), which makes it target the player; then `GetSteerTarget` 0x100610 is moved onto the player's line, by
+  5 m at most. One blocker at a time, except with `always`.
+- Attribute numbers, **deduced** from what each one acts on: 0 edging, 1 speed, 2 acceleration, 3 spin, 4 stability,
+  5 toughness (the rider's mass), 6 tricks. To be confirmed on the attribute screen.
+- Skills are not re-centred on the riders drawn: a field of brawlers is more aggressive than the original.
+
+Not coded, waiting for the disc: outfits and names of the invented riders, and Ombre, who stays out of the draw until he
+has his looks and effects.
+
+To check in game first: that blockers really cut in (the target search has limits stored in the game's data), then the
+attribute numbers, then the feel of the Fair mode.
 
 ## Today
 
@@ -59,6 +92,7 @@ In the original, no CPU rider was found to block the way: `CruiseChaseRider` 0x1
 `CruiseChaseRival` 0x100b90 aims 3 m ahead of its rival. Blocking is therefore new behaviour: aim at a point ahead of
 the player, on their line, when they are close behind. Proposed safeguards: one blocker per race, a few seconds of
 blocking then a pause, nothing in the last metres, and a Never / Sometimes / Often setting.
+Coded, see above.
 
 ### Ombre, the black Mac
 
