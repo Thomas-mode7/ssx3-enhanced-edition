@@ -87,7 +87,7 @@ progression still trigger after the skip. Effort: small to medium.
 
 | # | Idea | Finding | Effort |
 |---|---|---|---|
-| 12 | **Controller rumble** | The game still computes the force (`Player_PulseRumble`), but nothing passes it to the controller in the front end | small |
+| 12 | **Controller rumble** (coded, see `rumble.md`) | The game still computes the force (`Player_PulseRumble`), but nothing passes it to the controller in the front end | small |
 | 13 | **Dynamic resolution**: lower the 3D for a moment rather than drop frames, HUD stays sharp | Needs the 3D and the HUD separated (`docs/investigation/native-upscaling.md`) | large |
 | 14 | **Presets per machine** (mini PC, PS5 Linux) with a frame time graph in the overlay | Counters already go to the console: repeated frames, catch-ups, audio gaps | small |
 | 15 | **Prefer Vulkan on Windows** | In wgpu 31 the driver's shader cache exists only for Vulkan, not DX12. Compare on the target PC before making it the rule | small |

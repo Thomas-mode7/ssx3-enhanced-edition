@@ -45,6 +45,13 @@ section! {
 }
 
 section! {
+    /// `rumble.rs`: the original behaviour, so on.
+    Rumble {
+        enabled: bool = true,
+    }
+}
+
+section! {
     /// `progression.rs`.
     Progression {
         unlock_all: bool = false,
@@ -134,6 +141,7 @@ section! {
         /// Off: no module acts, whatever its own switches say.
         enabled: bool = true,
         controls: Controls = Controls::default(),
+        rumble: Rumble = Rumble::default(),
         progression: Progression = Progression::default(),
         qol: Qol = Qol::default(),
         saves: Saves = Saves::default(),

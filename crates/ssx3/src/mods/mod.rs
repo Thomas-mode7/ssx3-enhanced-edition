@@ -20,6 +20,7 @@ mod overlay;
 pub mod progression;
 pub mod qol;
 mod raster;
+mod rumble;
 pub mod saves;
 pub mod visual_aids;
 
@@ -69,6 +70,7 @@ fn no_hooks(_: &mut Hooks<'_>) -> Result<(), HookError> {
 pub const MODULES: &[&Module] = &[
     &graphics_env::MODULE,
     &controls::MODULE,
+    &rumble::MODULE,
     &progression::MODULE,
     &qol::MODULE,
     &saves::MODULE,

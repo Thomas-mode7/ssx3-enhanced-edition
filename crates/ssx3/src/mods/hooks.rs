@@ -7,7 +7,7 @@ use ssx3_engine::ssx3_plugin::{HookError, Hooks, Plugin};
 use winit::event::WindowEvent;
 use winit::window::Window;
 
-use super::{MODULES, config, overlay, saves};
+use super::{MODULES, config, overlay, rumble, saves};
 use crate::present::Presenter;
 
 /// The mods as one Rust plugin, so that the engine installs their hooks last
@@ -69,6 +69,16 @@ pub fn overlay_frame(
     engine: &mut Engine,
 ) -> bool {
     overlay::with(|o| o.frame(pads, window, engine))
+}
+
+/// Pass the game's vibration on to the controllers; none while `paused`.
+pub fn drive_rumble(gilrs: Option<&mut gilrs::Gilrs>, paused: bool) {
+    rumble::drive(gilrs, !paused);
+}
+
+/// The program ends: no motor keeps running.
+pub fn stop_rumble(gilrs: Option<&mut gilrs::Gilrs>) {
+    rumble::stop(gilrs);
 }
 
 /// Hand the overlay's image (or none) to the presenter.

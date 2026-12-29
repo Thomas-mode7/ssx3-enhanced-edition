@@ -11,6 +11,7 @@ One note per topic, so that work can resume without rereading past discussions. 
 - `camera-hud-cinematiques.md`: camera, HUD, cutscenes, global map.
 - `smoothness.md`: loading, latency, cutscenes, pause menu save/load, requests in order.
 - `controls.md`: punch at take-off, rail catch.
+- `rumble.md`: controller vibration.
 - `select-recovery.md`: Select must never save time.
 - `visual-aids.md`: void jumps, minimap, snowflake halo.
 - `challenge-display.md`: trick inputs in challenges, slalom arrow.

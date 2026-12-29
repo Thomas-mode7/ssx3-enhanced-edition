@@ -89,6 +89,7 @@ Lire la note du sujet avant de commencer, y écrire toute découverte utile avan
 - `docs/mods/camera-hud-cinematiques.md` : caméra, HUD, cinématiques, carte globale.
 - `docs/mods/smoothness.md` : fluidité, chargements, cinématiques, sauvegarde en pause (`saves.rs`).
 - `docs/mods/controls.md` : coup de poing au décollage, accroche des rails.
+- `docs/mods/rumble.md` : vibrations de la manette.
 - `docs/mods/select-recovery.md` : règle du Select.
 - `docs/mods/visual-aids.md` : sauts au-dessus du vide, minimap, flocons.
 - `docs/mods/challenge-display.md` : consignes des défis, flèche de slalom.
