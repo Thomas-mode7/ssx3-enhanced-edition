@@ -40,7 +40,8 @@ progression still trigger after the skip. Effort: small to medium.
 
 **C. Rules and requests** (nothing coded except the Legacy / New rule and part D)
 
-- **Recovery with Select does not change.** Idea 2 only touches event restarts.
+- **Recovery with Select must never save time**, see `select-recovery.md`. Otherwise it does not change.
+  Idea 2 only touches event restarts.
 - **Everything that touches the controls has a Legacy / New option** (done for `controls.md`, to do
   for idea 4).
 - **No more loading screen with the M-Comm animation** (`festateloadscreen.rs`): replace it with a
