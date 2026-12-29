@@ -91,4 +91,4 @@ Location: `crates/ssx3/src/mods/` on `directors-cut`, settings in the F2 overlay
 3. Bone count, and an actor's trails, shadows and sounds (some sounds test `is_human` and `is_local`).
 4. What else uses actors in free ride (cinematics, missions)?
 
-Never send or commit game data. Related: `ia-adverses.md`, Winter Games mode.
+Never send or commit game data. Related: `ai-riders.md`, Winter Games mode.
