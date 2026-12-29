@@ -7,7 +7,7 @@ Changes made by this edition, compared with `andersfischernielsen/ssx3-decomp`.
 - Modules in `crates/ssx3/src/mods/` and their configuration, `saves/ssx3-mods.json`, kept apart from the game's saves.
 - Configuration overlay (F2, or L3+R3 on a controller).
 - Panoramas: fog, level-of-detail distance, far plane, "PS2 Origine" and "PS5 Panorama HD" presets. Not yet checked in game.
-- Controls, as Legacy / New: punch released at take-off, wider rail catch on the ground. Not yet checked in game.
+- Controls, as Legacy / New: punch released at take-off, once per press; wider rail catch on the ground (rail catch checked in game).
 - Quick save (F5) and load (F9) in the pause menu, in a file apart from the memory card. Loading is refused during an event or a challenge. Not yet checked in game.
 - No cutscene before an event: straight to the event card and the countdown. Not yet checked in game.
 - Controller vibration: Xbox type, and PS4 and PS5 over USB on Windows. Not yet checked on a controller.
