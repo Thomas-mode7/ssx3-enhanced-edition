@@ -1,7 +1,8 @@
 # Consignes des défis : manipulations et flèche de slalom
 
 Demandé par Mode7 le 2026-12-29. Étudié dans le code, rien n'est codé ni vu en jeu.
-Les manipulations viennent de `figures.md` (fil des FAQ).
+Les manipulations viennent de `figures.md` et `defis.md` (branche `claude/project-thread-y9z4s8`). Ne
+rien afficher pour celles marquées `?`. Liste des défis encore partielle.
 
 ## A. Manipulation sous la figure demandée
 

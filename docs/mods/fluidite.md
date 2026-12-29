@@ -113,3 +113,20 @@ de redémarrage et de changement de pic.
 
 A, 2, 4, 5 (rapides), puis 1 avant d'installer un gros pack HD, puis 3 et B dès que l'ISO est là. Les idées A, B et 6 à 10 vont dans
 `qol.rs` (jour 2 de la roadmap).
+
+## D. Save/Load et attributs en pause
+
+Codé (`mods/saves.rs`, `SSX3_QUICK_SAVE`), pas encore essayé en jeu : menu pause ouvert, F5 enregistre
+la carrière du joueur 1, F9 la recharge.
+- Même format que la carte mémoire : `BESaveInt_BuildProfileSave` (0x152950) et `LoadProfileSave`
+  (0x152de0, vérifie la somme de contrôle). Le bloc de `BELibrary_WriteSaveData` est celui des
+  replays, pas la carrière.
+- Fichier `quick-save.profile` à côté de la carte, jamais dedans. Avant un chargement, la carrière en
+  cours est gardée dans `quick-save.before-load`.
+- La carrière seule est rechargée, pas la position sur la piste ni l'épreuve en cours.
+- À faire avec l'ISO : des entrées dans le menu pause et un message à l'écran (pour l'instant, le
+  résultat n'est écrit que dans la console) ; vérifier l'argent et la tenue après un chargement.
+
+Attributs : l'achat complet tient dans `BEEconInt_BuyAttribute(self, joueur, rider, attribut 0 à 6)`
+(0x150c20). Elle vérifie l'argent et le maximum (55), puis débite. Prix : `GetAttributeCost` (0x150e50).
+Il reste à poser un écran d'achat dans la pause (modèle : `cFEStateBuyAttrib`, 0x1f4728), avec l'ISO.

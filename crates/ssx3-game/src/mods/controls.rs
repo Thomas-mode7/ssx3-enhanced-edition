@@ -11,7 +11,7 @@ use ssx3_game_base::race::{read_rider, with_rider};
 use ssx3_game_base::vbase::vbase;
 use ssx3_plugin::hooks::Prev;
 
-use super::{enabled, is_player, wrap};
+use super::{enabled, is_player, keep_call, wrap};
 
 /// `0`: a punch held at take-off keeps charging in the air, as in the original.
 pub const AIR_PUNCH: &str = "SSX3_AIR_PUNCH";
@@ -57,18 +57,6 @@ pub fn install() {
     wrap(NATURAL_AIR_INPUT, natural_air_input, &NATURAL_AIR);
     wrap(TRY_START_RAILSLIDE, try_start_railslide, &RAILSLIDE);
     wrap(PROBE_RAIL, probe_rail, &PROBE);
-}
-
-/// Run `f` and put back the argument registers and the return address it used.
-fn keep_call<T>(c: &mut Cpu, f: impl FnOnce(&mut Cpu) -> T) -> T {
-    let saved = [A0, A1, A2, A3, RA].map(|r| (r, c.g[r][0]));
-    let pc = c.pc;
-    let v = f(c);
-    for (r, v) in saved {
-        c.g[r][0] = v;
-    }
-    c.pc = pc;
-    v
 }
 
 /// Layer 1 still plays a punch (its wind-up or its strike).

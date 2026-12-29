@@ -304,6 +304,15 @@ impl ApplicationHandler for App {
                         }
                         return;
                     }
+                    // F5, F9: save and load in the pause menu.
+                    if pressed && !event.repeat {
+                        use ssx3_game::mods::saves::{Request, request};
+                        match code {
+                            KeyCode::F5 => request(Request::Save),
+                            KeyCode::F9 => request(Request::Load),
+                            _ => {}
+                        }
+                    }
                     // F11: borderless fullscreen on and off.
                     if code == KeyCode::F11
                         && event.state == ElementState::Pressed

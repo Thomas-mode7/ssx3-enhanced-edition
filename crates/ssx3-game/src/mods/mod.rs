@@ -3,8 +3,10 @@
 //! switched off, which leaves the original behaviour.
 
 pub mod controls;
+pub mod saves;
 
 use ssx3_ee_rt::Cpu;
+use ssx3_ee_rt::cpu::reg::*;
 use ssx3_ee_rt::funcs::GuestFn;
 use ssx3_game_base::race::read_rider;
 use ssx3_plugin::hooks::Prev;
@@ -12,11 +14,16 @@ use ssx3_plugin::hooks::Prev;
 /// Install every wrapper (call once at boot, after the game's installers).
 pub fn install() {
     controls::install();
+    saves::install();
 }
 
 /// The settings of the mods, for runs that must play the original game
 /// (scripted headless runs and replays).
-pub const KEYS: &[&str] = &[controls::AIR_PUNCH, controls::RAIL_ASSIST];
+pub const KEYS: &[&str] = &[
+    controls::AIR_PUNCH,
+    controls::RAIL_ASSIST,
+    saves::QUICK_SAVE,
+];
 
 /// Turn every mod off unless a setting asks for it.
 pub fn default_off() {
@@ -42,4 +49,16 @@ fn wrap(addr: u32, f: GuestFn, prev: &Prev) {
 /// The rider is played on this machine (not a computer rider).
 fn is_player(c: &mut Cpu, rider: u32) -> bool {
     read_rider(c, rider, |r| r.is_local != 0 && r.view_index >= 0)
+}
+
+/// Run `f` and put back the argument registers and the return address it used.
+fn keep_call<T>(c: &mut Cpu, f: impl FnOnce(&mut Cpu) -> T) -> T {
+    let saved = [A0, A1, A2, A3, RA].map(|r| (r, c.g[r][0]));
+    let pc = c.pc;
+    let v = f(c);
+    for (r, v) in saved {
+        c.g[r][0] = v;
+    }
+    c.pc = pc;
+    v
 }
