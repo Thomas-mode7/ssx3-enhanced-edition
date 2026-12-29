@@ -130,3 +130,12 @@ la carrière du joueur 1, F9 la recharge.
 Attributs : l'achat complet tient dans `BEEconInt_BuyAttribute(self, joueur, rider, attribut 0 à 6)`
 (0x150c20). Elle vérifie l'argent et le maximum (55), puis débite. Prix : `GetAttributeCost` (0x150e50).
 Il reste à poser un écran d'achat dans la pause (modèle : `cFEStateBuyAttrib`, 0x1f4728), avec l'ISO.
+
+Règle (Mode7, 2026-12-29) : pas d'achat pendant une épreuve ou un défi, seulement en balade libre.
+Le rechargement du rider ne semble pas nécessaire, à confirmer avec l'ISO :
+- la glisse, le boost, les figures et les chocs relisent les attributs à chaque calcul
+  (`BECharInt_GetAttribNFactor`), dans la table active 0x535538 ;
+- l'achat n'écrit que la copie sauvegardée (+0xbdf), puis appelle une fonction virtuelle de `BECharInt`.
+  Sans doute `BECharInt_Reset` (0x148098), qui recopie la sauvegarde vers la table active. La table
+  virtuelle est dans l'exécutable : sans l'ISO, ce lien reste une supposition.
+Même règle à prévoir pour F9 : pas de chargement pendant une épreuve ou un défi (pas encore codé).
