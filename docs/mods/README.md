@@ -9,5 +9,6 @@ One note per topic, so that work can resume without rereading past discussions. 
 - `audio-dj.md`: voices, music, language.
 - `sauvegarde-progression.md`: memory card, outfits, Uber Tricks.
 - `camera-hud-cinematiques.md`: camera, HUD, cutscenes, global map.
+- `multi-reseau.md`: network sandbox plan, the free ride ghost.
 
 "From the code" means read in the code, not yet seen in game.

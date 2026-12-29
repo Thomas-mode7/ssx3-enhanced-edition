@@ -15,6 +15,7 @@ pub mod controls;
 pub mod free_solo;
 pub mod graphics_env;
 pub mod hooks;
+pub mod multiplayer;
 mod overlay;
 pub mod progression;
 pub mod qol;
@@ -73,6 +74,7 @@ pub const MODULES: &[&Module] = &[
     &visual_aids::MODULE,
     &free_solo::MODULE,
     &audio_engine::MODULE,
+    &multiplayer::MODULE,
 ];
 
 #[cfg(test)]

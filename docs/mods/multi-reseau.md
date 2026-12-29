@@ -4,7 +4,8 @@ description: Network sandbox - plan, choices, steps, hooks in the code
 ---
 # Network multiplayer as a sandbox
 
-Plan drawn from reading the code (PS2 base). Nothing is coded or tested yet: that needs the ISO.
+Plan drawn from reading the code (PS2 base). Step 0 is coded in `crates/ssx3/src/mods/multiplayer.rs`, not yet seen in
+game: that needs the ISO. The rest is not coded.
 
 Mode7's request (2026-12-29): network play rather than split screen; a sandbox where players meet or team up, on an
 event or a peak.
@@ -52,6 +53,29 @@ change the physics (punch, rails) are compared before the start.
 Step 0 settles the main risk: one more rider in free ride (model, memory). If it fails, the rest of the plan changes.
 Steps 1 to 3 need no outside service.
 
+## Step 0: the ghost, as coded
+
+F2, "Multijoueur (essai)", off by default, delay 1 to 10 s. All from the code, not yet seen in game.
+
+- **Creation**: in free ride, alone, once the delay is recorded: `AI_CreateActorRiders` with the player's character, then
+  one `Rider_LoadStep` (0x11c298) per tick. The game normally does this behind a loading screen: expect a hitch.
+- **Outfit**: `Rider_GetEquippedBolts` (0x11bbe8) answers with the player's list, so both models have the same parts.
+  Bones are copied by number: if the part lists differ, the ghost stays hidden and the log says so.
+- **Each tick**: position, rotation, matrices and bones are written before `AI_Update`; the player's are recorded after it.
+  A jump of more than 500 units in a tick, or a cutscene, starts the recording afresh and hides the ghost meanwhile.
+- **Removal**: render slot given back, then `AI_RemoveActorRiders` once `AI_ActorRidersHaveRenderSlots` answers 1.
+- **Events**: up to five CPU riders for six places. `AI_SetupComputerRiders` (0x128958) and `AI_CreateMissionRider`
+  (0x129c00) remove the ghost first. This path does not wait for the render slot.
+- **Instant replay**: `AI_SaveState` (0x12b7f0) and `AI_LoadState` (0x12b948) write one block per listed actor, with no
+  count: the ghost is taken off the list during both, else older frames would be misread.
+- **Known side effects**: one of the trigger cameras stands farther back when `riders_allocated` is 2 or more
+  (`cameratriggerfactory_5.rs`). A failed memory allocation is not caught and would stop the game.
+
+Look for `[mods] ghost:` in the log: created, loaded (same skeleton or not), removed.
+
+To try: (1) ride for 10 s; (2) let the game put the rider back on the track; (3) start an event from free ride, then come
+back; (4) instant replay; (5) switch it off and on again while riding; (6) all of these with a secret character.
+
 ## Internet (step 4)
 
 - Mode7's choice (2026-12-29): among friends, with an invite code. No public list.
@@ -67,7 +91,8 @@ Steps 1 to 3 need no outside service.
   animation, skeleton and race progress (`rider_frame.rs`). Model to follow: `Rider_AttachToScript` (`rider_24.rs`, main
   state 3, sub-state 13), without the script.
 - **Display**: `AI_Update` (0x128af0) and `AI_Render` (0x1291e0) only handle actors when `Ai.computer_actors_active`
-  (+0x8c) is 1. Cinematics use actors too: a conflict to handle.
+  (+0x8c) is 1. Cinematics use actors too: step 0 hides the ghost while
+  the player is in one.
 - **Sending**: read the local rider after `AI_Update`. **Receiving**: write the pose before it.
 - **Packet**: our own versioned format: position, rotation, velocity, bones (`cAnimModel::bones`, position and rotation,
   32 bytes a bone), effect flags. Do not send the replay state (`RiderBase_SaveState` 0x111ac0): it is over 2 KB a frame,
