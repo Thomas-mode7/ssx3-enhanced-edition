@@ -1,95 +1,94 @@
 ---
 name: multi-reseau
-description: Bac à sable en réseau - plan, choix, étapes, accroches dans le code
+description: Network sandbox - plan, choices, steps, hooks in the code
 ---
-# Multijoueur en réseau façon bac à sable
+# Network multiplayer as a sandbox
 
-Plan issu de la lecture du code (base PS2). Rien de codé ni d'essayé : l'ISO est nécessaire.
+Plan drawn from reading the code (PS2 base). Nothing is coded or tested yet: that needs the ISO.
 
-Demande de Mode7 (2026-12-29) : en réseau plutôt qu'en écran partagé ; un bac à sable où des joueurs se
-retrouvent ou se coordonnent, sur une épreuve ou un sommet.
+Mode7's request (2026-12-29): network play rather than split screen; a sandbox where players meet or team up, on an
+event or a peak.
 
-## Principe
+## Principle
 
-Chacun fait tourner **son** jeu, avec son ISO, sa sauvegarde et sa fréquence d'image. Il envoie l'état de son
-rider ; les autres le voient comme une « marionnette ». La session est ouverte : on entre et on sort quand on veut,
-sans interrompre personne.
+Everyone runs **their own** game, with their own ISO, save and frame rate. Each game sends the state of its rider; the
+others show it as a "puppet". The session is open: players come and go as they like, without interrupting anyone.
 
-Écarté : l'échange de manettes du jeu PS2 (deux joueurs, simulations identiques obligatoires, chacun attend
-l'autre). Le transport d'origine est inactif (`ssx3-game-sys/src/dirtyrpc.rs`).
+Rejected: the PS2 game's input exchange (two players, simulations must stay identical, each waits for the other). The
+original transport is inactive (`ssx3-game-sys/src/dirtyrpc.rs`).
 
-## Règles proposées
+## Proposed rules
 
-| Sujet | Proposition |
+| Topic | Proposal |
 |---|---|
-| Joueurs | 6 au plus : le jeu a 6 places de riders (`Ai.riders`), dont 5 pour des acteurs |
-| Distance entre riders | sans limite : la montagne est un seul monde (`BAM`), donc un seul repère de positions, et chacun charge sa zone |
-| Rider dans une zone non chargée chez soi | caché, mais toujours sur la carte et dans la liste |
-| Collisions | aucune au départ : le jeu ignore déjà les acteurs (`Rider_CheckRiderCollisions` 0x107888). Option ensuite |
-| Partagé | position, pose, vitesse, figures et score, personnage et tenue, nom, épreuve en cours |
-| Propre à chacun | neige, avalanches, objets cassés, flocons, argent, progression, pause, réglages |
-| Déconnexion | le rider disparaît après quelques secondes sans nouvelles ; la partie continue |
+| Players | up to 6: the game has 6 rider slots (`Ai.riders`), 5 of them usable by actors |
+| Distance between riders | unlimited: the mountain is a single world (`BAM`), so one coordinate system, and each game loads its own area |
+| Rider in an area not loaded locally | hidden, but still on the map and in the list |
+| Collisions | none at first: the game already ignores actors (`Rider_CheckRiderCollisions` 0x107888). An option later |
+| Shared | position, pose, speed, tricks and score, character and outfit, name, current event |
+| Local to each player | snow, avalanches, broken objects, snowflakes, money, progress, pause, settings |
+| Disconnection | the rider disappears after a few seconds of silence; the session goes on |
 
-Se coordonner : liste des joueurs avec leur lieu, repère au-dessus des riders, bouton « Rejoindre », point de
-rendez-vous, messages courts tout faits, proposition d'épreuve que chacun accepte ou non.
+Teaming up: a player list with locations, a marker above riders, a "Join" button, a meeting point, short preset
+messages, and event invitations that each player accepts or declines.
 
-Épreuve commune : chacun charge, le départ attend que tous soient prêts, puis part à une heure commune.
-Le temps et le score font foi **chez celui qui les réalise**, pas selon l'image vue par les autres. À 120 km/h, un
-affichage retardé de 100 ms place un rider environ 3 m en arrière. Les CPU ne sont pas partagés : désactivés dans
-ces épreuves au départ. Les options qui changent la physique (coup de poing, rails) sont comparées avant le départ.
+Shared event: everyone loads, the start waits until all are ready, then happens at a common time. The time and score
+that count are those measured **by the player who made them**, not what the others see. At 120 km/h, a display delay of
+100 ms puts a rider about 3 m behind. CPU riders are not shared, so they are off in these events at first. Options that
+change the physics (punch, rails) are compared before the start.
 
-## Étapes, et ce que Mode7 peut essayer
+## Steps, and what each one lets us try
 
-| # | Contenu | À essayer |
+| # | Content | To try |
 |---|---|---|
-| 0 | un second rider rejoue mes positions d'il y a 3 s, sans réseau | un « fantôme » me suit en free ride |
-| 1 | deux jeux sur le même PC | voir l'autre rider bouger, le perdre de vue, le retrouver |
-| 2 | réseau local, 2 à 6 joueurs, nom, personnage, tenue | rider avec un second PC à la maison |
-| 3 | liste, repères, « Rejoindre », rendez-vous, messages courts | se retrouver à un sommet |
-| 4 | Internet | inviter un ami à distance |
-| 5 | épreuve commune, classement | une course, puis un slopestyle, à plusieurs |
-| 6 | collisions et coups de poing en option ; CPU partagés | se bousculer |
+| 0 | a second rider replays my positions from 3 s ago, no network | a "ghost" follows me in free ride |
+| 1 | two games on the same PC | see the other rider move, lose sight of them, find them again |
+| 2 | local network, 2 to 6 players, name, character, outfit | ride with a second PC at home |
+| 3 | list, markers, "Join", meeting point, short messages | meet on a peak |
+| 4 | Internet | invite a remote friend |
+| 5 | shared event, ranking | a race, then a slopestyle, together |
+| 6 | optional collisions and punches; shared CPU riders | shove each other |
 
-L'étape 0 tranche le seul vrai risque : un rider de plus en free ride (modèle, mémoire). Si elle échoue, le reste
-du plan change. Les étapes 1 à 3 ne demandent aucun service extérieur.
+Step 0 settles the main risk: one more rider in free ride (model, memory). If it fails, the rest of the plan changes.
+Steps 1 to 3 need no outside service.
 
-## Internet (étape 4)
+## Internet (step 4)
 
-- Choix de Mode7 (2026-12-29) : entre amis, avec un code d'invitation. Pas de liste publique.
-- Moyen proposé : une connexion directe chiffrée, avec relais de secours. Candidat :
-  [iroh](https://docs.iroh.computer/about/faq) (Rust), qui annonce environ 9 connexions sur 10 en direct.
-- Ses [relais publics](https://docs.iroh.computer/iroh-services/relays/public) sont gratuits, mais limités en débit,
-  sans garantie, et réservés au développement et au loisir. Une diffusion large demanderait un relais à nous.
-- À dire aux joueurs : une connexion directe révèle leur adresse IP aux autres, un relais voit celle de tous.
+- Mode7's choice (2026-12-29): among friends, with an invite code. No public list.
+- Proposed means: a direct encrypted connection, with a relay as fallback. Candidate:
+  [iroh](https://docs.iroh.computer/about/faq) (Rust), which claims about 9 in 10 connections go direct.
+- Its [public relays](https://docs.iroh.computer/iroh-services/relays/public) are free, but rate-limited, without
+  guarantee, and meant for development and hobby use only. A wide release would need a relay of our own.
+- To tell players: a direct connection reveals their IP address to the others; a relay sees everyone's.
 
-## Accroches dans le code
+## Hooks in the code
 
-- **Marionnette** : un acteur (`AI_CreateActorRiders` 0x129ff8), avec `is_in_nis` (+0xac4) à 1. Le jeu saute alors
-  son animation, son squelette, sa progression en course (`rider_frame.rs`). Modèle à suivre : `Rider_AttachToScript`
-  (`rider_24.rs`, état principal 3, sous-état 13), sans le script.
-- **Affichage** : `AI_Update` (0x128af0) et `AI_Render` (0x1291e0) ne traitent les acteurs que si
-  `Ai.computer_actors_active` (+0x8c) est à 1. Les cinématiques utilisent aussi les acteurs : conflit à gérer.
-- **Envoi** : lire le rider local après `AI_Update`. **Réception** : écrire la pose avant.
-- **Paquet** : format à nous, versionné : position, rotation, vitesse, os (`cAnimModel::bones`, position et rotation,
-  32 octets par os), drapeaux d'effets. Ne pas envoyer l'état de replay (`RiderBase_SaveState` 0x111ac0) : il dépasse
-  2 Ko par image, et sa relecture (0x111d98) écrase relations, chemins et compteurs locaux, et suppose les surfaces chargées.
-- **Débit** : 20 envois par seconde, os compressés. Estimation, avec environ 60 os : 0,4 Ko par envoi, 8 Ko/s vers
-  chaque joueur, 40 Ko/s à six. À mesurer.
-- **Fluidité** : interpoler avec environ 100 ms de retard ; ne pas interpoler un replacement ou une téléportation.
-- **Threads** : le réseau dans son propre thread, échange par file ; ne jamais bloquer une image.
-- **Sécurité** : toute donnée reçue est vérifiée (taille, valeurs finies, index) avant d'aller en mémoire du jeu.
-- **Rejoindre** : même zone, `Rider_Place` (0x11d660) ; autre zone, `SectionMan_RequestEvent` (0x22cea8) d'abord.
-- **Départ commun** : `Ai.countdown_ticks_left` (+0x1c), compté en ticks : passer par une heure commune.
-- **Deux jeux sur un PC** : une carte mémoire et un journal chacun (`SSX3_MEMCARD`, `SSX3_LOG`), son coupé sur l'un
-  (`SSX3_AUDIO=0`). Vérifier que la manette ne pilote pas les deux fenêtres.
+- **Puppet**: an actor (`AI_CreateActorRiders` 0x129ff8) with `is_in_nis` (+0xac4) set to 1. The game then skips its
+  animation, skeleton and race progress (`rider_frame.rs`). Model to follow: `Rider_AttachToScript` (`rider_24.rs`, main
+  state 3, sub-state 13), without the script.
+- **Display**: `AI_Update` (0x128af0) and `AI_Render` (0x1291e0) only handle actors when `Ai.computer_actors_active`
+  (+0x8c) is 1. Cinematics use actors too: a conflict to handle.
+- **Sending**: read the local rider after `AI_Update`. **Receiving**: write the pose before it.
+- **Packet**: our own versioned format: position, rotation, velocity, bones (`cAnimModel::bones`, position and rotation,
+  32 bytes a bone), effect flags. Do not send the replay state (`RiderBase_SaveState` 0x111ac0): it is over 2 KB a frame,
+  and loading it (0x111d98) overwrites local relations, paths and counters and assumes the surfaces are loaded.
+- **Bandwidth**: 20 sends a second, compressed bones. Estimate, assuming about 60 bones: 0.4 KB a send, 8 KB/s to each
+  player, 40 KB/s with six players. To be measured.
+- **Smoothness**: interpolate about 100 ms behind; do not interpolate across a reset or a teleport.
+- **Threads**: networking in its own thread, exchange through a queue; never block a frame.
+- **Safety**: every received value is checked (size, finite numbers, indices) before it reaches game memory.
+- **Joining**: same area, `Rider_Place` (0x11d660); another area, `SectionMan_RequestEvent` (0x22cea8) first.
+- **Common start**: `Ai.countdown_ticks_left` (+0x1c) counts ticks: go through a common clock.
+- **Two games on one PC**: a memory card and a log each (`SSX3_MEMCARD`, `SSX3_LOG`), sound off on one
+  (`SSX3_AUDIO=0`). Check that the controller does not drive both windows.
 
-Emplacement : `crates/ssx3/src/mods/` sur `directors-cut`, réglages dans l'overlay F2, désactivé par défaut.
+Location: `crates/ssx3/src/mods/` on `directors-cut`, settings in the F2 overlay, off by default.
 
-## À vérifier avec l'ISO
+## To check with the ISO
 
-1. Mémoire : 32 Mo comme sur PS2, et le free ride ne prévoit aucun autre rider. Combien de modèles tiennent ?
-2. Un acteur créé hors épreuve se charge-t-il, avec la tenue voulue ?
-3. Nombre d'os, et traces, ombres et sons d'un acteur (certains sons testent `is_human` et `is_local`).
-4. Qui d'autre se sert des acteurs en free ride (cinématiques, missions) ?
+1. Memory: 32 MB as on PS2, and free ride plans for no other rider. How many models fit?
+2. Does an actor created outside an event load, with the right outfit?
+3. Bone count, and an actor's trails, shadows and sounds (some sounds test `is_human` and `is_local`).
+4. What else uses actors in free ride (cinematics, missions)?
 
-Ne jamais envoyer ni committer de données du jeu. Lié : `ia-adverses.md`, mode Winter Games.
+Never send or commit game data. Related: `ia-adverses.md`, Winter Games mode.
