@@ -41,4 +41,6 @@ step 5 should cover them. To be confirmed.
 
 - Whether every void jump (Intimidator, Gravitude...) has a jump event on its AI path.
 - Shortcuts: the distance left to the finish must not treat a real shortcut as a gain.
-- The places reported on Ruthless Ridge, Ruthless, Intimidator, Gravitude and Metro-City.
+- The 11 places listed in `known-bugs.md` (PR 2, guides credited there). Two set the limits: the
+  Intimidator spiral skips a section and must be refused; the first gap on Metro-City looks like a plain
+  void jump and should be allowed at a cost.
