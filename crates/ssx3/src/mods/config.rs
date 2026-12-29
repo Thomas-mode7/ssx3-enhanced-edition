@@ -104,6 +104,15 @@ section! {
 }
 
 section! {
+    /// `multiplayer.rs`.
+    Multiplayer {
+        ghost: bool = false,
+        /// Seconds between the player and the ghost.
+        ghost_delay: u32 = 3,
+    }
+}
+
+section! {
     /// `graphics_env.rs`: factors on the game's own values; 1.0 is the
     /// original.
     GraphicsEnv {
@@ -132,10 +141,12 @@ section! {
         free_solo: FreeSolo = FreeSolo::default(),
         audio_engine: AudioEngine = AudioEngine::default(),
         graphics_env: GraphicsEnv = GraphicsEnv::default(),
+        multiplayer: Multiplayer = Multiplayer::default(),
     }
 }
 
 pub const FOG_RANGE: std::ops::RangeInclusive<f32> = 0.1..=10.0;
+pub const GHOST_DELAY_RANGE: std::ops::RangeInclusive<u32> = 1..=10;
 pub const DISTANCE_RANGE: std::ops::RangeInclusive<f32> = 1.0..=10.0;
 
 fn clamp(v: &mut f32, range: std::ops::RangeInclusive<f32>, default: f32) {
@@ -156,6 +167,8 @@ impl ModsConfig {
         clamp(&mut g.lod_distance_multiplier, DISTANCE_RANGE, 1.0);
         clamp(&mut g.z_far_multiplier, DISTANCE_RANGE, 1.0);
         clamp(&mut self.free_solo.smoothing, 0.0..=1.0, 0.5);
+        let d = &mut self.multiplayer.ghost_delay;
+        *d = (*d).clamp(*GHOST_DELAY_RANGE.start(), *GHOST_DELAY_RANGE.end());
         let v = &mut self.combo_vfx;
         for at in [&mut v.hands_at, &mut v.head_at, &mut v.board_at] {
             *at = (*at).clamp(2, 99);
