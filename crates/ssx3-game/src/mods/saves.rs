@@ -1,5 +1,5 @@
 //! Save and load in the pause menu, to a file of our own: the memory card is
-//! never touched. Details: `docs/mods/fluidite.md`.
+//! never touched. Details: `docs/mods/smoothness.md`.
 
 use std::io;
 use std::path::{Path, PathBuf};

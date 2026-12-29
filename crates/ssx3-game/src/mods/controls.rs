@@ -1,5 +1,5 @@
 //! Rider controls: the punch released at take-off, and an easier catch of the
-//! rails met on the ground. Details: `docs/mods/controles.md`.
+//! rails met on the ground. Details: `docs/mods/controls.md`.
 
 use std::sync::atomic::{AtomicU32, Ordering};
 

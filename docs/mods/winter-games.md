@@ -1,73 +1,72 @@
-# Mode « Winter Games »
+# "Winter Games" mode
 
-Demandé par Mode7 le 2026-12-29. Étudié dans le code, rien n'est codé ni vu en jeu.
-Depuis l'écran titre : une épreuve ou une playlist, réglages au choix, podium après chaque épreuve,
-jeu à plusieurs au tour par tour.
+Requested on 2026-12-29. Studied in the code, nothing is coded or seen in game.
+From the title screen: one event or a playlist, chosen settings, a podium after each event, several
+players taking turns.
 
-## Ce qui existe déjà
+## What already exists
 
-- **Départ direct** : `event_boot.rs` (`SSX3_EVENT`, `SSX3_RIDER`) règle l'épreuve et le rider, saute les
-  menus et passe les écrans jusqu'au compte à rebours. À rendre appelable en cours de partie, pas
-  seulement au lancement : la playlist rappelle `start` après chaque épreuve.
-- **Épreuves** : 5 courses, 3 slopestyles, 3 big airs, 3 superpipes ; plus le backcountry.
-- **Podium** : `ScriptEngine_QueueRaceCutscene` (0x27ac60) lance la scène avec les 3 premiers. Le jeu la
-  réserve au mode carrière, à la dernière manche, à une seule vue et à un humain dans les 3 premiers.
-- **Menu titre** : `cFEStateMainMenu_OnWidgetAction` (0x194ea8). L'entrée du menu est à ajouter.
+- **Direct start**: `event_boot.rs` (`SSX3_EVENT`, `SSX3_RIDER`) sets the event and the rider, skips the
+  menus and passes the screens up to the countdown. To be made callable during a session, not only at
+  launch: the playlist calls `start` again after each event.
+- **Events**: 5 races, 3 slopestyles, 3 big airs, 3 superpipes; plus the backcountry.
+- **Podium**: `ScriptEngine_QueueRaceCutscene` (0x27ac60) starts the scene with the first 3. The game
+  keeps it for career mode, the last heat, a single view and a human in the first 3.
+- **Title menu**: `cFEStateMainMenu_OnWidgetAction` (0x194ea8). The menu entry is to be added.
 
-## Réglages
+## Settings
 
-| Réglage | Où | Effort |
+| Setting | Where | Effort |
 |---|---|---|
-| Attributs | `BECharInt_SetAttrib0..6` (0x1483a0...) : table active, la sauvegarde n'est pas touchée | petit |
-| Jauge au départ, jauge toujours pleine | `boost_power_bar` du rider (0 à 1), `Rider_AddBoost` (0x10e098) | petit |
-| Ubers équipés | `BEBAGTInt_SetUberTrickButton` (0x14fd80) | petit |
-| Monster Tricks | table de 24 (0x116e08) ; conditions de déclenchement à lire | moyen |
-| Chrono | `AI_UpdateRaceTimeLimit` (0x12bb20) pour les courses ; autres épreuves à lire | moyen |
-| Hyper rotation | `spin_rate`, `flip_rate` du rider ; risque d'atterrissages impossibles | moyen |
-| Turbo permanent | `boost_mode`, `boost_max_speed` ; risque de traverser le décor | moyen |
-| Figures interdites | figure annoncée au script par `PostTrickEvent` (0x309918) ; mieux : 0 point plutôt que bloquer la touche | moyen |
+| Attributes | `BECharInt_SetAttrib0..6` (0x1483a0...): live table, the save is not touched | small |
+| Meter at the start, meter always full | the rider's `boost_power_bar` (0 to 1), `Rider_AddBoost` (0x10e098) | small |
+| Equipped Ubers | `BEBAGTInt_SetUberTrickButton` (0x14fd80) | small |
+| Monster Tricks | table of 24 (0x116e08); trigger conditions to be read | medium |
+| Timer | `AI_UpdateRaceTimeLimit` (0x12bb20) for races; other events to be read | medium |
+| Hyper rotation | the rider's `spin_rate`, `flip_rate`; may make landings impossible | medium |
+| Permanent turbo | `boost_mode`, `boost_max_speed`; may go through the scenery | medium |
+| Forbidden tricks | trick reported to the scripts by `PostTrickEvent` (0x309918); better: 0 points rather than blocking the button | medium |
 
-## Règles à tenir
+## Rules to keep
 
-- Riders et réglages propres au mode : ni l'argent, ni les records, ni la carrière ne changent. Couper
-  l'enregistrement des résultats (`BEScoreInt_SubmitRaceResult` 0x154ab8, `RecordEventResult` 0x1559a8).
-- Les réglages abusés sont affichés sur le podium et ont leur propre classement.
-- Podium gardé ici, même si les autres cinématiques sont supprimées. Croix le passe.
-- Commandes : options Legacy / New inchangées.
+- Riders and settings belong to the mode: money, records and career do not change. Cut the recording of
+  results (`BEScoreInt_SubmitRaceResult` 0x154ab8, `RecordEventResult` 0x1559a8).
+- Excessive settings are shown on the podium and have their own ranking.
+- The podium stays here, even if the other cutscenes are removed. Cross skips it.
+- Controls: Legacy / New options unchanged.
 
-## Tour par tour
+## Taking turns
 
-2 à 8 joueurs, une ou plusieurs manettes. Chaque joueur passe seul sur la même épreuve : écran « À toi »,
-Croix, compte à rebours. Classement au temps ou au score, médailles et points cumulés sur la playlist.
-Le podium du jeu prend ses acteurs parmi les riders présents dans l'épreuve : avec des passages en solo,
-les autres joueurs n'y sont pas. À tester ; sinon, écran de podium à nous.
+2 to 8 players, one or more controllers. Each player goes alone on the same event: "Your turn" screen,
+Cross, countdown. Ranked by time or score, medals and points added up over the playlist.
+The game's podium takes its actors from the riders present in the event: with solo runs, the other
+players are not there. To be tested; otherwise, a podium screen of our own.
 
-## Adversaires en freestyle
+## Freestyle rivals
 
-Détail : `ia-adverses.md` (branche `claude/project-thread-7ekyuq`). En épreuve simple, la plupart des
-rivaux sont simulés : 1 seul vrai sur la piste en slopestyle, aucun en big air et half-pipe. Leurs
-scores sont tirés au sort. Le podium du jeu risque donc d'y manquer d'acteurs, même avec un seul joueur.
-Le freestyle à deux humains existe déjà (`cGMMPSlopeHandler`).
+Details: `ai-riders.md` (PR 3). In a single event most rivals are simulated: only 1 real one on the
+track in slopestyle, none in big air and half-pipe. Their scores are drawn at random. The game's podium
+may therefore lack actors there, even with a single player.
+Freestyle with two humans already exists (`cGMMPSlopeHandler`).
 
-## Réglages des adversaires
+## Rival settings
 
-Demandé par Mode7 (2026-12-29) : les réglages des adversaires sont débrayables ici, jusqu'à un peloton
-composé uniquement de gêneurs. Écran Winter Games (valeurs proposées, pas encore validées) :
-- peloton : mélangé, un seul rôle, persos cachés, cinq fois le même rider, cinq riders choisis ;
-- gêneurs : Jamais, Parfois, Souvent, En permanence ;
-- niveau des CPU, et rubber banding : Origine, Désactivé, Équitable.
+All rival settings can be changed here, up to a field made only of blockers. The limit of one blocker
+per race only applies outside this mode. Proposed values, not confirmed yet:
+- field: mixed, a single role, hidden characters, five times the same rider, five chosen riders;
+- blockers: Never, Sometimes, Often, Always;
+- CPU level, and rubber banding: Original, Off, Fair.
 
-La limite d'un gêneur par course
-ne vaut que hors de ce mode. Profils et comportements : `profils-riders.json` et `ia-adverses.md` (PR 3) ;
-ce mode ne fait que les exposer.
+Profiles, roles and behaviour: `rider-profiles.json` and `ai-riders.md` (PR 3, "In Winter Games mode,
+everything is adjustable"); this mode only exposes them.
 
-## Étapes
+## Steps
 
-1. Une épreuve lancée depuis un menu, avec attributs et jauge.
-2. Playlist, points et tableau des médailles.
-3. Podium après chaque épreuve.
-4. Tour par tour.
-5. Réglages abusés, figures interdites, chrono.
-6. Réglages des adversaires, quand ceux de la PR 3 sont codés.
+1. One event started from a menu, with attributes and meter.
+2. Playlist, points and medal table.
+3. Podium after each event.
+4. Taking turns.
+5. Excessive settings, forbidden tricks, timer.
+6. Rival settings, once those of PR 3 are coded.
 
-Le code ira dans `crates/ssx3/src/mods/` (branche `directors-cut`), une fois sur GitHub.
+The code goes into `crates/ssx3/src/mods/` (branch `directors-cut`), once it is on GitHub.
