@@ -65,6 +65,18 @@ Plus fort partout (+3 au peak 3), sans rubber banding. Apparition rare proposée
 Une apparence à part, comme un perso caché : le noir intégral demande ses propres textures ou une teinte, car les
 textures de remplacement (`textures/replace`) toucheraient tous les Mac.
 
+### En mode Winter Games : tout est débrayable
+
+Demande de Mode7 (2026-12-29) : ces paramètres doivent pouvoir se débrayer, par exemple une course avec que des
+gêneurs. Les garde-fous ne valent donc que par défaut (carrière). Réglages proposés, par épreuve ou par playlist :
+
+| Réglage | Valeurs |
+|---|---|
+| Peloton | mélangé, un seul `role`, que des persos cachés, cinq fois le même rider, cinq riders choisis |
+| Gêneurs | Jamais, Parfois, Souvent, En permanence (sans limite de nombre) |
+| Niveau des CPU | selon le peak, ou fixe jusqu'au maximum |
+| Rubber banding | Origine, Désactivé, Équitable |
+
 ## Rubber banding
 
 `compute_rubber_band` 0x10def0 (`computer_7.rs`) change l'échelle de temps du rider CPU.
