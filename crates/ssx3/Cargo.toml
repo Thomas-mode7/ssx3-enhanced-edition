@@ -35,17 +35,21 @@ emu-gs = ["ssx3-engine/emu-gs", "ssx3-ps2/emu-gs"]
 vu1-microcode = ["ssx3-engine/vu1-microcode", "emu-gs"]
 
 [dependencies]
+egui = { version = "0.38.1", default-features = false, features = ["default_fonts"] }
 env_logger = "0.11.11"
 font8x8 = "0.3.1"
 gilrs = "0.11"
 log = "0.4.34"
 pollster = "1.0.1"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
 ssx3-core.workspace = true
 ssx3-ps2 = { path = "../ssx3-ps2" }
 ssx3-gfx = { path = "../ssx3-gfx" }
 ssx3-ee-rt = { path = "../ssx3-ee-rt" }
 ssx3-engine = { path = "../ssx3-engine", default-features = false }
 ssx3-game = { path = "../ssx3-game", default-features = false, features = ["packages"] }
+ssx3-game-base = { path = "../ssx3-game-base" }
 ssx3-audio = { path = "../ssx3-audio" }
 wgpu = "31.0.0"
 winit = "0.30.13"
@@ -59,6 +63,11 @@ windows-sys = { version = "0.101", features = ["Win32_Foundation", "Win32_System
 [build-dependencies]
 # The Windows executable's icon (`ssx3-tools bundle` passes SSX3_ICON).
 embed-resource = "3"
+
+[dev-dependencies]
+# A real machine with the game's slot table, for the tests of the mods' hooks.
+ctor = "1.0.15"
+ssx3-game-base = { path = "../ssx3-game-base", features = ["difftest"] }
 
 [lints]
 workspace = true
