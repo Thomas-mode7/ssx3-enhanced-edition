@@ -60,6 +60,14 @@ per race only applies outside this mode. Proposed values, not confirmed yet:
 Profiles, roles and behaviour: `rider-profiles.json` and `ai-riders.md` (PR 3, "In Winter Games mode,
 everything is adjustable"); this mode only exposes them.
 
+Coded in PR 3 (`crates/ssx3/src/mods/ai_riders.rs`, not tried in game yet), `ai_riders` section of the
+configuration, with `personalities` on:
+- `field`: `Originals`, `Mixed`, `Speeders`, `Freestylers`, `Technicians`, `Brawlers`, `Blockers`;
+- `blockers`: up to `Always`; `rubber_band`: `Original`, `Off`, `Fair`;
+- only blockers: `field = Field::Blockers` and `blockers = Blockers::Always`.
+
+Not done there: five times the same rider, hidden characters only, a fixed CPU level.
+
 ## Steps
 
 1. One event started from a menu, with attributes and meter.
@@ -67,6 +75,6 @@ everything is adjustable"); this mode only exposes them.
 3. Podium after each event.
 4. Taking turns.
 5. Excessive settings, forbidden tricks, timer.
-6. Rival settings, once those of PR 3 are coded.
+6. Rival settings: set the `ai_riders` section for the event, then put the player's own back.
 
-The code goes into `crates/ssx3/src/mods/` (branch `directors-cut`), once it is on GitHub.
+The code goes into `crates/ssx3/src/mods/` (branch `directors-cut`).
