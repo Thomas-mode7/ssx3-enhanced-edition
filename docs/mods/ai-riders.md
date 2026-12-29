@@ -25,6 +25,7 @@ and the invented names and outfits are starting choices, not game data.
   zero on every peak, except for `boss`. Clamp to the character's maximum (0x5308e0).
 - `aggression`, `trick_skill`: offsets from the starting slot's values, to be re-centred on the 5 riders drawn so the
   average difficulty stays the same. `retaliation`: chance to hit back (0.25 in the original, 0x10da10).
+- `effects` (optional): palette and when it shows, see Ombre below.
 - `shortcuts`: `should_take_shortcuts`. `blocking`: 0 to 1, how much the rider wants to block the way.
 
 ### Hidden riders are skins
@@ -64,6 +65,29 @@ blocking then a pause, nothing in the last metres, and a Never / Sometimes / Oft
 Stronger everywhere (+3 on peak 3), no rubber banding. Proposed as a rare appearance, with the outfit as a reward for
 winning. It needs an appearance of its own, like a hidden rider: all black takes its own textures or a tint, because
 replacement textures (`textures/replace`) would affect every Mac.
+
+#### Black-light effects
+
+Wanted: flames and effects in black light (ultraviolet) on Ombre. Proposed look: a black flame core, violet edges,
+fluorescent violet and blue sparks and trail.
+
+| Ombre is | Effects |
+|---|---|
+| a CPU rider | always on, stronger while boosting |
+| the player, once unlocked | follow the combo: hands at x10, head at x20, board at x30, out when the combo ends |
+
+What the code offers, to be tried in game:
+
+- `cBoltOnFXInterface_RefreshEmitters` 0x2eccb8 creates the particle emitters tied to worn items, for any rider, CPU
+  riders included. An item gives an attachment kind (+0x11) and up to two effect ids (+0x12, +0x13); a rider has room
+  for 15 emitters. The game sells flaming head, hands and board items, which probably go through here.
+- `RiderBase_UpdatePowerUpTrail` 0x2eadd0 adds a coloured light around the rider (blue today) and a board trail: a
+  violet light would tint the snow and the rider.
+- The effect needs its own colours for this one rider: recolouring the shared flame effect would change it for all.
+- An additive particle cannot be black, so the dark core needs a subtractive or alpha-blended pass. The renderer
+  already supports subtraction.
+- Combo level: `ridermetrix` (`RiderMetrix_AddComboPoints` 0x117638, `RiderMetrix_BankCombo` 0x117718). The x10 / x20 /
+  x30 steps are those planned for `combo_vfx.rs`, which should take a palette per rider: "blacklight" is Ombre's.
 
 ### In Winter Games mode, everything is adjustable
 
