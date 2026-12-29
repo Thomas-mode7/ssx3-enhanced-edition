@@ -200,14 +200,14 @@ pub const ITEMS: &[Item<'static>] = &[
     Item {
         key: "SSX3_AIR_PUNCH",
         label: "Punch at take-off",
-        choices: &[("", "Release"), ("0", "Original")],
+        choices: &[("", "New"), ("0", "Legacy")],
         live: true,
         debug: false,
     },
     Item {
         key: "SSX3_RAIL_ASSIST",
         label: "Ground rail catch",
-        choices: &[("", "Wider"), ("0", "Original")],
+        choices: &[("", "New"), ("0", "Legacy")],
         live: true,
         debug: false,
     },

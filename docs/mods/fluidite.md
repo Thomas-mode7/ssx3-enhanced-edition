@@ -39,6 +39,30 @@ scripts, mais la scène n'est pas identifiable sans les données du disque. Avec
 seulement. Vérifier que le défi et la progression se déclenchent encore après le saut.
 Effort : petit à moyen.
 
+**C. Consignes et demandes du 29/12, 16 h 18** (rien de codé, sauf la règle Legacy / New)
+
+- **Le retour en piste par Select ne change pas.** L'idée 2 ne touche que le redémarrage d'épreuve.
+- **Tout ce qui touche aux commandes a une option Legacy / New** (fait pour `controles.md`, à faire
+  pour l'idée 4).
+- **Plus d'écran de chargement avec l'animation M-Comm** (`festateloadscreen.rs`) : le remplacer par
+  un fondu, en gardant les vraies attentes de lecture.
+- **Plus de splash screens** : les vidéos ont déjà `SSX3_SKIP_MOVIES`, à activer d'office.
+- **Plus de cinématiques d'annonce de nouveaux sommets** : même outil que A, scènes à relever avec
+  l'ISO.
+- **Save/Load instantané dans la pause**, à la place de l'écran Memory Card. Le jeu sait déjà
+  construire et relire le profil avec contrôle d'erreur : `BESaveInt_BuildProfileSave` (0x152950),
+  `BESaveInt_LoadProfileSave` (0x152de0). L'écrire dans nos propres fichiers, sans toucher à la
+  carte mémoire d'origine, qui reste importable.
+- **Attributs achetés dans la pause** : `BEEconInt_BuyAttribute` (0x150c20) gère prix et plafond. Le
+  lodge devient décoratif.
+- **Plus de points d'interrogation M-Comm ni de notifications** : les messages passent par
+  `MessageCenter_*` (`ssx3-game-fe/src/fepopups_4.rs`). Icônes sur la piste : à relever avec l'ISO.
+  Vérifier qu'aucun message ne débloque une épreuve.
+- **Create A Rider au début** : rider, équipement, prénom. Bases : `BENewPlayerInt_SetName`
+  (0x146f40), `cKeyboardPopup_*` (clavier), `cFEStateCharSelect_*`. C'est un des riders du jeu
+  habillé et renommé, pas un nouveau visage.
+- **Navigation des menus** : à détailler avec Mode7 écran par écran.
+
 ## Priorité 1 : gros effet, petit chantier
 
 | # | Idée | Constat dans le code | Effort |
@@ -46,7 +70,7 @@ Effort : petit à moyen.
 | 1 | **Textures HD chargées en arrière-plan** : garder la texture d'origine affichée jusqu'à ce que la HD soit prête | `Renderer::texture` (`ssx3-gfx/src/lib.rs`) lit le PNG, le décode et calcule les mipmaps pendant le rendu, à la première apparition. Mesuré dans le cloud, par texture : 4 ms en 512², 19 ms en 1024², 83 ms en 2048². Une image à 60 Hz dure 16,7 ms | moyen |
 | 2 | **Redémarrage instantané** (maintenir un bouton) et attentes fixes retirées | `ssx3-game-main/src/gamestate.rs` : au moins 2 s au redémarrage (`GameStateRestartRace_Update`, 120), au moins 3 s au changement de pic (`overlay_step4`, 180). Garder les vraies attentes de chargement qui les accompagnent | petit |
 | 3 | **Avance rapide pendant les chargements** : ne plus attendre l'horloge | La lecture des fichiers est déjà immédiate (`native_files.rs`), mais les boucles de chargement avancent d'un pas par image du jeu (`gameloadjob.rs`, `cx.sleep(1)`), donc au rythme de l'écran. À traiter : le son pendant l'avance rapide | moyen |
-| 4 | **Latence réduite** : option « 1 image d'avance » | `present.rs` garde la valeur par défaut de wgpu, 2 images. Passer `desired_maximum_frame_latency` à 1 ; risque de saccades sur machine juste, donc en option | petit |
+| 4 | **Latence réduite** : option « 1 image d'avance » | `present.rs` garde la valeur par défaut de wgpu, 2 images. Passer `desired_maximum_frame_latency` à 1 ; risque de saccades sur machine juste, donc en option Legacy / New | petit |
 | 5 | **Fréquence automatique** selon l'écran, à l'installation et au changement d'écran | La fréquence de l'écran n'est lue qu'à l'ouverture (`ssx3/src/lib.rs`, `resumed`). Le jeu démarre à 60 Hz : sur un écran 144 Hz les images tombent irrégulièrement | petit |
 
 ## Priorité 2 : moins d'interruptions

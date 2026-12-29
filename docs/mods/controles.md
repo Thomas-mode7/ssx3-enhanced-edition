@@ -2,9 +2,11 @@
 
 Demandes de Mode7 du 2026-12-29. Codé dans `crates/ssx3-game/src/mods/controls.rs`, testé sans
 le jeu (pas d'ISO) : **les sensations restent à valider en jeu**. Joueurs locaux seulement, les
-riders de l'ordinateur gardent l'original. Réglages dans l'overlay F10, effet immédiat.
+riders de l'ordinateur gardent l'original. Réglages Legacy / New dans l'overlay F10, effet immédiat.
 
-## Coup de poing au décollage (`SSX3_AIR_PUNCH`, `0` = original)
+Règle de Mode7 : tout changement des commandes a son option Legacy / New.
+
+## Coup de poing au décollage (`SSX3_AIR_PUNCH`, `0` = Legacy)
 
 - Cause : en l'air, `RiderNaturalAirSub_HandleInput` (0x12f730) s'arrête tant que le bouton est
   tenu (`is_punch_held`). Ni rail, ni handplant, ni passage à l'état Spin (5), celui des tricks.
@@ -13,7 +15,7 @@ riders de l'ordinateur gardent l'original. Réglages dans l'overlay F10, effet i
 - Astuce : `init_grab_held = 0x7f`, un trick qui n'existe pas, retient l'état Spin pendant le coup.
 - Le saut par ollie passe par un autre état (Prewind) et n'est pas modifié.
 
-## Accroche des rails au sol (`SSX3_RAIL_ASSIST`, `0` = original)
+## Accroche des rails au sol (`SSX3_RAIL_ASSIST`, `0` = Legacy)
 
 - Cause : la planche accroche un rail à moins de 30 unités (`Rider_ProbeRail`, 0x1086b8), mais le
   corps le percute à moins de 50 (`Rider_HandleWallRailContact`, 0x106f78). Entre les deux, on
