@@ -46,8 +46,8 @@ Piste pour `progression.rs` : le jeu a déjà ces déblocages globaux. Retrouver
 
 - Petits accessoires achetés aux lodges ; tenues gagnées au hasard à chaque médaille d'or, selon le peak.
 - **Effets spéciaux, 100 000 $ chacun, peak 3** : Flaming Head, Flaming Hands, Hand Flares, Flaming Board,
-  Smoking Board. Le jeu a donc déjà des flammes sur les mains, la tête et la planche : base probable pour
-  `combo_vfx.rs`, à vérifier dans le code.
+  Smoking Board. `combo_vfx.rs` reprend ces flammes : les détacher des tenues et les lier au combo
+  (x10 mains, x20 tête, x30 planche), comme prévu par Mode7.
 - Planches de 1 000 $ ; spéciales au peak 3 à 50 000 $, et SSX 3000 à 150 000 $.
 - Une barre limite le total d'accessoires portés (budget de polygones de la PS2). À prévoir dans les presets.
 - Musique : 35 titres, 6 offerts, puis 5 000 $ chacun.
