@@ -44,6 +44,20 @@ section! {
     }
 }
 
+/// How good the computer riders are.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Difficulty {
+    Original,
+    /// Two levels above the player.
+    #[default]
+    Hard,
+    /// Four levels above the player, and the best lines.
+    Expert,
+    /// Every attribute and skill at its maximum, on every event.
+    Legend,
+}
+
 /// The change of a computer rider's speed with its distance to the player.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -83,6 +97,7 @@ pub enum Blockers {
 section! {
     /// `ai_riders.rs`: on unless switched off.
     AiRiders {
+        difficulty: Difficulty = Difficulty::Hard,
         rubber_band: RubberBand = RubberBand::Fair,
         /// Wins and losses no longer change the hidden difficulty.
         freeze_difficulty: bool = false,

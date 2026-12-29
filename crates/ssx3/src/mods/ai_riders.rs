@@ -21,7 +21,7 @@ use ssx3_game_base::vbase::vbase;
 
 #[cfg(not(test))]
 use super::config;
-use super::config::{AiRiders, Blockers, Field, ModsConfig, RubberBand};
+use super::config::{AiRiders, Blockers, Difficulty, Field, ModsConfig, RubberBand};
 use super::controls::keep_call;
 use super::{Module, Status, at};
 
@@ -62,6 +62,25 @@ pub const MODULE: Module = Module {
 
 fn ui(ui: &mut egui::Ui, c: &mut ModsConfig) {
     let a = &mut c.ai_riders;
+    choice(
+        ui,
+        "Difficulté",
+        &mut a.difficulty,
+        &[
+            (Difficulty::Original, "Original"),
+            (Difficulty::Hard, "Difficile"),
+            (Difficulty::Expert, "Expert"),
+            (Difficulty::Legend, "Légende"),
+        ],
+    );
+    ui.label(
+        egui::RichText::new(
+            "Difficile et Expert suivent ton niveau d'attributs ; en Légende, tous les \
+             adversaires sont au maximum. Compte à partir de la prochaine épreuve.",
+        )
+        .weak(),
+    );
+    ui.separator();
     choice(
         ui,
         "Rubber banding",
@@ -161,6 +180,12 @@ const GET_APPEARANCE: u32 = 0x0014_a0b0;
 
 /// The rider word of a computer actor.
 const ACTOR_RIDER: u32 = 0x18;
+/// `BENewPlayerInt_GetHumanRider(self, second)`: negative when there is none.
+const GET_HUMAN_PLAYER: u32 = 0x0014_6e98;
+/// `BECharInt_GetOverallRating(self, player)`: the mean level, 1 at least.
+const GET_OVERALL_RATING: u32 = 0x0014_8950;
+/// The race's own choice of lines for the computer riders; 4 or 5 imposes it.
+const PATH_OVERRIDE: u32 = 0x0053_5bc8 + 0x4a;
 /// The play mode byte; 2: several players.
 const PLAY_MODE: u32 = 0x0053_5c11;
 const SEVERAL_PLAYERS: u8 = 2;
@@ -351,12 +376,16 @@ fn profile_of(
     }
 }
 
+fn is_computer(c: &mut Cpu, player: u32) -> Result<bool, Unwound> {
+    Ok(gcall(c, GET_PROFILE, [player])? == COMPUTER)
+}
+
 /// The profile of player slot `player`; `None` for a human, or switched off.
 fn profile(c: &mut Cpu, player: u32) -> Result<Option<&'static Profile>, Unwound> {
     let Some(field) = setting(|a| a.personalities.then_some(a.field)).flatten() else {
         return Ok(None);
     };
-    if gcall(c, GET_PROFILE, [player])? != COMPUTER {
+    if !is_computer(c, player)? {
         return Ok(None);
     }
     let character = gcall(c, GET_CHARACTER, [player])?;
@@ -486,6 +515,62 @@ fn pick_opponents(c: &mut Cpu) {
     }
 }
 
+// --- The difficulty. ---
+
+/// What a difficulty asks of every computer rider.
+#[derive(Clone, Copy, PartialEq, Debug)]
+struct Demand {
+    /// Levels above the peak's or the player's own, whichever is higher.
+    levels: i32,
+    /// The least aggression: a rider boosts above 50.
+    aggression: f32,
+    /// Added to the trick skill.
+    tricks: f32,
+    /// Shortcuts and the best lines, and no easing off when ahead.
+    merciless: bool,
+}
+
+fn demand(d: Difficulty) -> Option<Demand> {
+    let (levels, aggression, tricks, merciless) = match d {
+        Difficulty::Original => return None,
+        Difficulty::Hard => (2, 60.0, 0.15, false),
+        Difficulty::Expert => (4, 80.0, 0.3, true),
+        // Past every maximum, even with a profile's worst offset.
+        Difficulty::Legend => (14, 100.0, 1.0, true),
+    };
+    Some(Demand {
+        levels,
+        aggression,
+        tricks,
+        merciless,
+    })
+}
+
+fn demanded() -> Option<Demand> {
+    setting(|a| demand(a.difficulty)).flatten()
+}
+
+/// The player's mean level at the start of the event; 0 before any.
+static PLAYER_LEVEL: AtomicU32 = AtomicU32::new(0);
+
+/// Read again for each rider the game sets up: the answer is the same.
+fn read_player_level(c: &mut Cpu) -> Result<(), Unwound> {
+    let player = gcall(c, GET_HUMAN_PLAYER, [0, 0])?;
+    let level = if (player as i32) < 0 {
+        0
+    } else {
+        gcall(c, GET_OVERALL_RATING, [0, player])?
+    };
+    PLAYER_LEVEL.store(level, Ordering::Relaxed);
+    Ok(())
+}
+
+/// An attribute byte of a computer rider with the difficulty in force.
+fn raised(value: i32) -> i32 {
+    let player = PLAYER_LEVEL.load(Ordering::Relaxed) as i32;
+    demanded().map_or(value, |d| value.max(5 * player) + 5 * d.levels)
+}
+
 // --- Attributes. ---
 
 /// An attribute byte (five per level) with a profile's offset: a third of it
@@ -505,6 +590,19 @@ fn best_level(c: &mut Cpu, player: u32, index: usize) -> Result<i32, Unwound> {
     Ok(c.bus.read8(BEST_LEVELS + 15 * character + index as u32) as i8 as i32)
 }
 
+/// The attribute byte `value` of `player`, as the settings make it.
+fn attribute(c: &mut Cpu, player: u32, index: usize, value: i32) -> Result<i32, Unwound> {
+    if !is_computer(c, player)? {
+        return Ok(value);
+    }
+    let base = raised(value);
+    let offset = profile(c, player)?.map_or(0, |p| p.attributes.get(index));
+    if base == value && offset == 0 {
+        return Ok(value);
+    }
+    Ok(shaped(base, offset, best_level(c, player, index)?))
+}
+
 /// `int BECharInt_GetAttribN(self, player)`.
 fn level(c: &mut Cpu, index: usize, prev: &Prev) {
     let player = c.g[A1][0] as u32;
@@ -512,16 +610,7 @@ fn level(c: &mut Cpu, index: usize, prev: &Prev) {
         return;
     }
     let value = c.g[V0][0] as u32 as i32;
-    let new = keep_call(c, |c| {
-        Ok::<_, Unwound>(match profile(c, player)? {
-            Some(p) => shaped(
-                value,
-                p.attributes.get(index),
-                best_level(c, player, index)?,
-            ),
-            None => value,
-        })
-    });
+    let new = keep_call(c, |c| attribute(c, player, index, value));
     if let Ok(new) = new {
         c.g[V0][0] = new as i64 as u64;
     }
@@ -536,15 +625,12 @@ fn factor(c: &mut Cpu, index: usize, prev: &Prev) {
     }
     let (share, answer) = (f32::from_bits(c.f[0]), c.g[V0][0]);
     let new = keep_call(c, |c| {
-        let Some(p) = profile(c, player)? else {
-            return Ok::<_, Unwound>(share);
-        };
         let best = best_level(c, player, index)?;
         if best <= 0 {
-            return Ok(share);
+            return Ok::<_, Unwound>(share);
         }
         let value = (share * best as f32).round() as i32 * 5;
-        let new = shaped(value, p.attributes.get(index), best);
+        let new = attribute(c, player, index, value)?;
         if new == value {
             return Ok(share);
         }
@@ -572,16 +658,41 @@ fn init_difficulty(c: &mut Cpu) {
         *t = Tick::NEW;
     }
     let maxed = c.bus.read32(CHEATS) & CHEAT_MAX_AI != 0;
-    if let Ok(Some(p)) = keep_call(c, |c| profile(c, player as u32))
-        && !maxed
-    {
-        with_computer_fields(c, actor + OWN_FIELDS, |f| {
-            f.rider_difficulty = (f.rider_difficulty + p.aggression).clamp(0.0, 100.0);
-            f.trick_difficulty = (f.trick_difficulty + p.trick_skill).clamp(0.0, 1.0);
-            f.should_take_shortcuts |= p.shortcuts as i32;
-        });
+    let Ok(own) = keep_call(c, |c| {
+        read_player_level(c)?;
+        profile(c, player as u32)
+    }) else {
+        return;
+    };
+    if !maxed {
+        if let Some(p) = own {
+            with_computer_fields(c, actor + OWN_FIELDS, |f| {
+                f.rider_difficulty = (f.rider_difficulty + p.aggression).clamp(0.0, 100.0);
+                f.trick_difficulty = (f.trick_difficulty + p.trick_skill).clamp(0.0, 1.0);
+                f.should_take_shortcuts |= p.shortcuts as i32;
+            });
+        }
+        harden(c, actor, player);
     }
     c.g[V0][0] = answer;
+}
+
+/// The skills the difficulty asks for. The lines are those of the game's own
+/// "best riders" cheat: class 2 for the first two, class 1 for the others.
+fn harden(c: &mut Cpu, actor: u32, player: usize) {
+    let Some(d) = demanded() else {
+        return;
+    };
+    let imposed = matches!(c.bus.read8(PATH_OVERRIDE), 4 | 5);
+    let line = if d.merciless && player <= 2 { 2 } else { 1 };
+    with_computer_fields(c, actor + OWN_FIELDS, |f| {
+        f.rider_difficulty = f.rider_difficulty.max(d.aggression);
+        f.trick_difficulty = (f.trick_difficulty + d.tricks).min(1.0);
+        if !imposed {
+            f.path_difficulty = f.path_difficulty.max(line);
+        }
+        f.should_take_shortcuts |= d.merciless as i32;
+    });
 }
 
 /// The game decides to hit back one time out of four and keeps the decision
@@ -672,6 +783,9 @@ fn tick_rider(c: &mut Cpu, actor: u32, mode: RubberBand) -> Result<(), Unwound> 
         let gap = read_rider(c, human, |r| r.dist_to_finish) - to_finish;
         if mode == RubberBand::Fair {
             bold = boldness(gap, to_finish);
+            if demanded().is_some_and(|d| d.merciless) {
+                bold = bold.max(0.0);
+            }
         }
         block = wants_to_block(c, rider, human, player, gap, to_finish, &mut t)?;
     }
@@ -860,6 +974,7 @@ mod tests {
 
     fn settings(field: Field) -> AiRiders {
         AiRiders {
+            difficulty: Difficulty::Original,
             field,
             ..AiRiders::default()
         }
@@ -872,6 +987,7 @@ mod tests {
         SETTINGS.set(s);
         *ticks() = [Tick::NEW; 6];
         DRAW.store(0, Ordering::Relaxed);
+        PLAYER_LEVEL.store(0, Ordering::Relaxed);
         let mut c = fresh();
         c.g[GP][0] = GAME_GP as u64;
         for (player, character, owner) in [(0, Base::Mac as u32, 0), (CPU_PLAYER, PSYMON, u32::MAX)]
@@ -879,6 +995,7 @@ mod tests {
             c.bus.write32(0x0053_05b0 + 4 * player, player);
             let record = 0x0053_5b20 + 0x1c * player;
             c.bus.write32(record + 0xc, owner);
+            c.bus.write32(0x0053_4fe0 + 0x1c * player + 0xc, owner);
             c.bus.write32(record + 0x10, 0);
             c.bus.write8(record + 0x11, character as u8);
             c.bus.write8(record + 0x12, 0);
@@ -1022,7 +1139,7 @@ mod tests {
     fn switched_off_the_attributes_are_the_original_ones() {
         let off = AiRiders {
             personalities: false,
-            ..AiRiders::default()
+            ..settings(Field::Mixed)
         };
         for s in [None, Some(off)] {
             let (_one, mut c) = machine(s);
@@ -1057,6 +1174,82 @@ mod tests {
         c.bus.write32(CHEATS, CHEAT_MAX_AI);
         enter(&mut c, INIT_DIFFICULTY, &[ACTOR], init_difficulty);
         assert_eq!(skills(&mut c), (60.0, 0.5), "the cheat stays whole");
+    }
+
+    /// Every attribute of a player's character at `level`.
+    fn put_levels(c: &mut Cpu, profile: u32, character: u32, level: u8) {
+        for i in 0..7 {
+            let at = 0x0053_5538 + 70 * profile + 7 * character + i;
+            c.bus.write8(at, 5 * level);
+        }
+    }
+
+    #[test]
+    fn a_difficulty_follows_the_players_level() {
+        INIT.set_for_host(sets_the_skills);
+        // An early event: the computers at level 1, the player at `own`.
+        let level = |difficulty, own| {
+            let (_one, mut c) = machine(Some(AiRiders {
+                difficulty,
+                personalities: false,
+                ..AiRiders::default()
+            }));
+            put_levels(&mut c, COMPUTER, PSYMON, 1);
+            put_levels(&mut c, 0, Base::Mac as u32, own);
+            enter(&mut c, INIT_DIFFICULTY, &[ACTOR], init_difficulty);
+            let cpu = read_level(&mut c, CPU_PLAYER, 1);
+            assert_eq!(read_level(&mut c, 0, 1), 5 * own as i32, "the player");
+            let share = read_factor(&mut c, CPU_PLAYER, 0);
+            assert!((share - cpu as f32 / 55.0).abs() < 1e-6);
+            cpu / 5
+        };
+        for (difficulty, levels) in [
+            (Difficulty::Original, [1, 1, 1]),
+            (Difficulty::Hard, [3, 7, 11]),
+            (Difficulty::Expert, [5, 9, 11]),
+            (Difficulty::Legend, [11, 11, 11]),
+        ] {
+            assert_eq!([1, 5, 10].map(|own| level(difficulty, own)), levels);
+        }
+    }
+
+    #[test]
+    fn a_legend_has_no_weak_point() {
+        let (_one, mut c) = machine(Some(AiRiders {
+            difficulty: Difficulty::Legend,
+            field: Field::Originals,
+            ..AiRiders::default()
+        }));
+        put_levels(&mut c, COMPUTER, PSYMON, 1);
+        for k in 0..7 {
+            assert_eq!(read_level(&mut c, CPU_PLAYER, k), 55);
+        }
+    }
+
+    #[test]
+    fn a_difficulty_raises_the_skills_once() {
+        INIT.set_for_host(sets_the_skills);
+        let play = |difficulty, imposed| {
+            let (_one, mut c) = machine(Some(AiRiders {
+                difficulty,
+                personalities: false,
+                ..AiRiders::default()
+            }));
+            c.bus.write8(PATH_OVERRIDE, imposed);
+            for _ in 0..3 {
+                with_computer_fields(&mut c, ACTOR + OWN_FIELDS, |f| f.path_difficulty = 0);
+                enter(&mut c, INIT_DIFFICULTY, &[ACTOR], init_difficulty);
+            }
+            let (a, t) = skills(&mut c);
+            read_computer_fields(&mut c, ACTOR + OWN_FIELDS, |f| {
+                (a, t, f.path_difficulty, f.should_take_shortcuts)
+            })
+        };
+        assert_eq!(play(Difficulty::Original, 0), (60.0, 0.5, 0, 0));
+        assert_eq!(play(Difficulty::Hard, 0), (60.0, 0.65, 1, 0));
+        assert_eq!(play(Difficulty::Expert, 0), (80.0, 0.8, 1, 1));
+        assert_eq!(play(Difficulty::Legend, 0), (100.0, 1.0, 1, 1));
+        assert_eq!(play(Difficulty::Legend, 4).2, 0, "the race's own lines");
     }
 
     fn decides_to_wait(c: &mut Cpu) {
@@ -1189,6 +1382,21 @@ mod tests {
 
     fn grudge(c: &mut Cpu) -> (i32, i32) {
         read_rider(c, RIDER, |r| (r.pissed_off, r.pissed_ai_index))
+    }
+
+    #[test]
+    fn merciless_riders_never_ease_off() {
+        for (difficulty, eased) in [(Difficulty::Hard, 45.0), (Difficulty::Legend, 60.0)] {
+            let (_one, mut c) = machine(Some(AiRiders {
+                difficulty,
+                ..AiRiders::default()
+            }));
+            with_computer_fields(&mut c, ACTOR + OWN_FIELDS, |f| f.rider_difficulty = 60.0);
+            ride(&mut c, 800.0);
+            assert_eq!(skills(&mut c).0, eased);
+            ride(&mut c, -800.0);
+            assert_eq!(skills(&mut c).0, 75.0);
+        }
     }
 
     /// Ticks (of 1500) spent blocking a human `gap` metres behind.

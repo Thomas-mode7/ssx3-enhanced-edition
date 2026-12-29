@@ -1,18 +1,33 @@
 # AI riders: profiles, rubber banding, multi-rider events
 
 From reading the code (PS2 base). The first part is coded in `crates/ssx3/src/mods/ai_riders.rs` (F2, "Adversaires");
-its hooks have unit tests but nothing has been tried in game yet.
+its hooks have unit tests. First try in game: the rivals work, but were far too easy for an expert on Snow Jam, hence the
+difficulty setting (not tried in game yet).
 
 ## Coded
 
 | Setting (`ai_riders` in `ssx3-mods.json`) | Values (default first) |
 |---|---|
+| `difficulty` | `hard`, `original`, `expert`, `legend` |
 | `rubber_band` | `fair`, `off`, `original` |
 | `freeze_difficulty` | `false`, `true`: wins and losses no longer change the hidden difficulty |
 | `personalities` | `true`, `false`: profiles on or off |
 | `field` | `mixed`, `originals`, `speeders`, `freestylers`, `technicians`, `brawlers`, `blockers` |
 | `blockers` | `sometimes` (3 s out of 15), `often` (5 s out of 10), `always`, `never` |
 
+- **Difficulty** (no speed is faked, only what a player could also have):
+
+| | Attributes | Boost (above 50) | Trick skill | Lines |
+|---|---|---|---|---|
+| Hard | 2 levels above the peak's or the player's mean, whichever is higher | at least 60 | +0.15 | class 1 at least |
+| Expert | 4 levels above | at least 80 | +0.3 | class 2 for riders 1 and 2, else 1; shortcuts |
+| Legend | the character's maximum everywhere | 100 | 1 | as Expert |
+
+  In Expert and Legend, the Fair mode no longer makes a leading rider ease off. The lines are those of the game's "max AI"
+  cheat. Scores that the game draws without a rider on the course (freestyle) are not affected.
+- Why the early events are easy: on the first peak the game puts all seven attributes of every CPU rider at level 1 of
+  about 11 (0x10c9a8), whatever the player's own. Fair and Off do not make it easier: the original only slows down riders
+  that are ahead; its speed-up is kept for a cheat.
 - **The game's line-up is never changed**: bodies, outfits and names stay those of its own draw. A profile only answers
   for a CPU rider when the game asks for its attributes or skills. Nothing goes into the save.
 - Which profile: from the character (or the hidden appearance, matched by its short name in 0x43fa38) and a draw number
