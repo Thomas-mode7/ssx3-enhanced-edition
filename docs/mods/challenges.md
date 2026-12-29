@@ -113,3 +113,7 @@ The facts in this note come from the work of these GameFAQs authors:
 
 - [SSX 3 Complete FAQ](https://gamefaqs.gamespot.com/ps2/914646-ssx-3/faqs/26460) by **gondee** (v1.0, PS2)
 - [Game Checklist](https://gamefaqs.gamespot.com/ps2/914646-ssx-3/faqs/26740) by **vix** (v1.6, PS2)
+
+Challenge tips and walkthroughs inside the Complete FAQ are by ssxtitan, gondee, antimony, Silverstarfire, Vix,
+Psymon2004, Keithus, Hiawatha, Adam Royalty, yuping00, laidback0378, confessor, WaPiTi, Rob, Renato,
+Naima Majin, GoldenSun16, Dreaming Gamer and Andrew.

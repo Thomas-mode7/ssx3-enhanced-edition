@@ -172,3 +172,5 @@ The facts in this note come from the work of these GameFAQs authors:
 - [Tricks FAQ](https://gamefaqs.gamespot.com/ps2/914646-ssx-3/faqs/26744) by **vtp** (v1.51, GameCube)
 - [FAQ](https://gamefaqs.gamespot.com/ps2/914646-ssx-3/faqs/26459) by **Erick Robertson (Vir4030)** (v0.1, GameCube)
 - [Game Checklist](https://gamefaqs.gamespot.com/ps2/914646-ssx-3/faqs/26740) by **vix** (v1.6, PS2)
+
+Inside the Complete FAQ, the Uber guide is by laidback0378 and Monster Trick bonuses were corrected by ArcaneJMS.

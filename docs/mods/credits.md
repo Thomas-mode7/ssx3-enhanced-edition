@@ -13,4 +13,7 @@ themselves are not in this repository.
 | [FAQ](https://gamefaqs.gamespot.com/ps2/914646-ssx-3/faqs/26459) | Erick Robertson (Vir4030) | v0.1, GameCube | `game-rules.md`, `tricks.md`, `unlocks.md` |
 | [SSX3 Quote Guide](https://gamefaqs.gamespot.com/ps2/914646-ssx-3/faqs/28023) | laidback0378 | v0.80 | `quotes.md` |
 
+The Complete FAQ is a collective work, compiled by gondee with many contributors from the Merqurycity.com
+and GameFAQs boards. Those whose parts were used are named in the Credits section of each note.
+
 Any new note that uses a guide must link it here and in its own Credits section.

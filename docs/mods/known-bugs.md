@@ -8,7 +8,7 @@ Fixing an exploit changes the balance of the game: offer it as an option, never 
 | **Game freeze** | Snow Jam | leave the world, then press Select too late: respawn outside the event, the game freezes | to fix |
 | Hole in the boundary | Snow Jam | after the small pit, before the blue rail: the mound with trees on the right lets you jump the boundary. Endless fall; Select after 12 to 14 s puts you back further down | to fix with the previous one |
 | Progress display | Snow Jam | during that fall, the percentage goes from 24% to 30% | same cause |
-| Select moves you forward | Ruthless Ridge, Ruthless, Intimidator, Gravitude, Metro-City | in some places the reset point is ahead | leave alone: Mode7 wants the original Select |
+| Select moves you forward | Ruthless Ridge, Ruthless, Intimidator, Gravitude, Metro-City | in some places the reset point is ahead | to fix (Mode7): Select may complete a missed jump over a void, always with a penalty, but must never save time or skip a whole tunnel or section |
 | Air time through Select | challenge 82 (Much-2-Much) | repeated Select: each drop counts towards the 23 s | leave alone (Select) |
 | Grinds counted several times | challenges 25 to 27 and 64 | jumping and landing on the same rail counts one more object | option |
 | Same bag counted several times | challenges 77 to 79 | staying close to a single bag is enough | option |
@@ -40,3 +40,6 @@ The facts in this note come from the work of these GameFAQs authors:
 
 - [SSX 3 Complete FAQ](https://gamefaqs.gamespot.com/ps2/914646-ssx-3/faqs/26460) by **gondee** (v1.0, PS2)
 - [Monster Tricks FAQ](https://gamefaqs.gamespot.com/ps2/914646-ssx-3/faqs/28941) by **gondee** (v1.0, PS2)
+
+Techniques inside the Complete FAQ are credited there to their discoverers: L12 SmURphY and NDogg6 (Smurphy
+Trick), igloo (Wired 180), AOSO and Frost (landing without slowdown), Cpd4224 (shove against a rival).

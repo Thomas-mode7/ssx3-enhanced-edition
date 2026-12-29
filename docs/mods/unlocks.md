@@ -60,3 +60,5 @@ The facts in this note come from the work of these GameFAQs authors:
 - [Game Checklist](https://gamefaqs.gamespot.com/ps2/914646-ssx-3/faqs/26740) by **vix** (v1.6, PS2)
 - [SSX 3 Complete FAQ](https://gamefaqs.gamespot.com/ps2/914646-ssx-3/faqs/26460) by **gondee** (v1.0, PS2)
 - [FAQ](https://gamefaqs.gamespot.com/ps2/914646-ssx-3/faqs/26459) by **Erick Robertson (Vir4030)** (v0.1, GameCube)
+
+Inside the Complete FAQ, the accessory list is by FishEye.
