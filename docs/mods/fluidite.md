@@ -2,7 +2,7 @@
 
 État au 2026-12-29, lu sur `main` (88b3d8a). Rien n'est encore codé. Le jeu n'a pas
 été lancé (il faut l'ISO) : les constats viennent du code, les gains restent à mesurer.
-Les idées de Mode7 seront ajoutées ici.
+Les idées de Mode7 sont marquées « Mode7 » ; les prochaines s'ajoutent ici.
 
 ## Déjà en place, à ne pas refaire
 
@@ -12,6 +12,31 @@ Les idées de Mode7 seront ajoutées ici.
 - Shaders précompilés et gardés entre deux lancements ; compilation de secours en arrière-plan.
 - Saut des vidéos d'intro (`SSX3_SKIP_MOVIES=1`), messages de carte mémoire raccourcis.
 - Démarrage direct dans une épreuve (`SSX3_EVENT`), sans titre ni menus.
+
+## Demandes de Mode7 (2026-12-29)
+
+**A. Plus de cinématique avant l'épreuve.** Le rider prend place, coupure sur l'écran qui annonce
+l'épreuve, Croix, compte à rebours. C'est déjà l'ordre du jeu, avec la cinématique en trop :
+
+| État du jeu | Rôle | À faire |
+|---|---|---|
+| 1 `PreRaceLoad` | charge les riders, puis joue la cinématique (liste de scripts 0) | la sauter |
+| 2 `PreRaceMenu` | écran d'annonce, monde figé, attend Croix | garder |
+| 3 `Countdown` | compte à rebours puis départ | garder |
+
+- Point d'accroche : `pre_race_wait_scripts` dans `ssx3-game-fe/src/festatesskip.rs` (0x2343b0,
+  phase 3), qui lance la liste 0 puis attend sa fin. Ne pas sauter la suite de la fonction :
+  c'est elle qui place les riders (`AI_RESET_RIDERS_DEFAULT`) et passe la main.
+- Passer par le saut prévu par le jeu, `ScriptList_SkipCurrent` (0x276f48,
+  `ssx3-game-scripter/src/datamanager.rs`), qui arrête proprement scripts et vidéos. Il refuse les
+  scènes marquées non passables (bit 0 du contrôle).
+- Effort : petit. Remplace la partie « survol » de l'idée 10.
+
+**B. Plus de discussion avec le boss de chaque sommet.** Probablement le même système de listes de
+scripts, mais la scène n'est pas identifiable sans les données du disque. Avec l'ISO : journaliser
+`ScriptList_AddChoice` (0x275ed0 : catégorie, script) en allant au boss, puis sauter cette entrée
+seulement. Vérifier que le défi et la progression se déclenchent encore après le saut.
+Effort : petit à moyen.
 
 ## Priorité 1 : gros effet, petit chantier
 
@@ -61,5 +86,5 @@ de redémarrage et de changement de pic.
 
 ## Ordre conseillé
 
-2, 4, 5 (rapides), puis 1 avant d'installer un gros pack HD, puis 3. Les idées 6 à 10 vont dans
+A, 2, 4, 5 (rapides), puis 1 avant d'installer un gros pack HD, puis 3 et B dès que l'ISO est là. Les idées A, B et 6 à 10 vont dans
 `qol.rs` (jour 2 de la roadmap).
