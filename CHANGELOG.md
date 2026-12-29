@@ -10,3 +10,6 @@ Changes made by this edition, compared with `andersfischernielsen/ssx3-decomp`.
 - Controls, as Legacy / New: punch released at take-off, wider rail catch on the ground. Not yet checked in game.
 - Switches for the modules to come (progression, quality of life, combo, visual aids, Free Solo, audio), with no effect for now.
 - `CLAUDE.md`, `ROADMAP.md` and the notes in `docs/mods/`.
+
+### Fixed
+- Panoramas: a far plane moved back could overflow the game's lists of what is in view and all but stop the game (Snow Jam with the PS5 preset). The distance now adapts to the room in these lists. Not yet checked in game.

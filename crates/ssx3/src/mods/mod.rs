@@ -19,6 +19,7 @@ mod overlay;
 pub mod progression;
 pub mod qol;
 mod raster;
+mod view_limit;
 pub mod visual_aids;
 
 use ssx3_engine::ssx3_plugin::{HookError, Hooks};
