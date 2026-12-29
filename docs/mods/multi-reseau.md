@@ -78,7 +78,7 @@ du plan change. Les étapes 1 à 3 ne demandent aucun service extérieur.
 - **Fluidité** : interpoler avec environ 100 ms de retard ; ne pas interpoler un replacement ou une téléportation.
 - **Threads** : le réseau dans son propre thread, échange par file ; ne jamais bloquer une image.
 - **Sécurité** : toute donnée reçue est vérifiée (taille, valeurs finies, index) avant d'aller en mémoire du jeu.
-- **Rejoindre** : même zone, `Rider_PlaceAtMatrix` ; autre zone, `SectionMan_RequestEvent` (0x22cea8) d'abord.
+- **Rejoindre** : même zone, `Rider_Place` (0x11d660) ; autre zone, `SectionMan_RequestEvent` (0x22cea8) d'abord.
 - **Départ commun** : `Ai.countdown_ticks_left` (+0x1c), compté en ticks : passer par une heure commune.
 - **Deux jeux sur un PC** : une carte mémoire et un journal chacun (`SSX3_MEMCARD`, `SSX3_LOG`), son coupé sur l'un
   (`SSX3_AUDIO=0`). Vérifier que la manette ne pilote pas les deux fenêtres.
