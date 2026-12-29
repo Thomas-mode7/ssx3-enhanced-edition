@@ -19,9 +19,6 @@ the recommended way to play.
 | Variable | Effect |
 | --- | --- |
 | `SSX3_SKIP_MOVIES=1` | Skip the EA, THX and intro movies at boot. |
-| `SSX3_AIR_PUNCH=0` | The original punch: held at take-off, it keeps charging in the air and blocks the tricks. By default the take-off releases it (settings "Punch at take-off"). Headless runs play the original unless set to `1`. |
-| `SSX3_RAIL_ASSIST=0` | The original reach of the rail catch on the ground. By default the board catches a rail as far as the body would hit it (settings "Ground rail catch"). Headless runs play the original unless set to `1`. |
-| `SSX3_QUICK_SAVE=0` | F5 and F9 do nothing. By default, with the pause menu open, F5 saves the first player's career to `quick-save.profile` beside the memory card, and F9 loads it back. The memory card is never touched. |
 | `SSX3_SHORT_MEMCARD_SCREENS=0` | Keep the memory card check, load and save messages at their original length; by default they are shortened to about a quarter second each. The headless runner keeps them at their original length (scripted inputs assume it) unless set to `1`. |
 | `SSX3_ISO=<path>` | Disc image location (default `./SSX 3 (USA).iso`). |
 | `SSX3_MEMCARD=<path>` | Memory card file (default `saves/ssx3-mc0.ps2`, or the front end's save root; a standalone build without one uses the user's data folder, see `docs/frontends.md`). |

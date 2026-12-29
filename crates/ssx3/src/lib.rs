@@ -25,9 +25,12 @@ use winit::event_loop::{ActiveEventLoop, ControlFlow, EventLoop};
 use winit::keyboard::{KeyCode, PhysicalKey};
 use winit::window::{Fullscreen, Window, WindowId};
 
+ssx3_game_base::test_ports!();
+
 mod console;
 mod headless;
 mod icon;
+mod mods;
 mod plugins_cli;
 mod present;
 mod screenshot;
@@ -178,6 +181,7 @@ impl App {
         if open_menu && !self.menu_open {
             self.toggle_menu();
         }
+        crate::mods::hooks::pad_state(state[0].0, self.window.as_deref(), &mut self.engine);
         for (port, (buttons, sticks)) in state.into_iter().enumerate() {
             self.engine.set_pad(port, buttons);
             self.engine.set_sticks(port, sticks);
@@ -266,6 +270,11 @@ impl ApplicationHandler for App {
     }
 
     fn window_event(&mut self, event_loop: &ActiveEventLoop, _id: WindowId, event: WindowEvent) {
+        if !self.menu_open
+            && crate::mods::hooks::window_event(self.window.as_deref(), &mut self.engine, &event)
+        {
+            return;
+        }
         match event {
             WindowEvent::CloseRequested => event_loop.exit(),
             WindowEvent::Resized(size) => {
@@ -303,15 +312,6 @@ impl ApplicationHandler for App {
                             }
                         }
                         return;
-                    }
-                    // F5, F9: save and load in the pause menu.
-                    if pressed && !event.repeat {
-                        use ssx3_game::mods::saves::{Request, request};
-                        match code {
-                            KeyCode::F5 => request(Request::Save),
-                            KeyCode::F9 => request(Request::Load),
-                            _ => {}
-                        }
                     }
                     // F11: borderless fullscreen on and off.
                     if code == KeyCode::F11
@@ -357,6 +357,13 @@ impl ApplicationHandler for App {
                 }
             }
             WindowEvent::RedrawRequested => {
+                if crate::mods::hooks::overlay_frame(
+                    &mut self.gilrs,
+                    self.window.as_deref(),
+                    &mut self.engine,
+                ) {
+                    return self.show();
+                }
                 // The settings overlay pauses the game.
                 if self.menu_open {
                     self.poll_menu_pad();
@@ -472,7 +479,7 @@ impl App {
                     let (w, h, img) = settings::draw(&view, "F10/ESC");
                     p.set_overlay(Some((w, h, &img)));
                 }
-                false => p.set_overlay(None),
+                false => crate::mods::hooks::draw_overlay(p, self.window.as_deref()),
             }
         }
         let gfx = self.engine.renderer().cloned();
@@ -526,7 +533,7 @@ impl App {
     /// Pause while the overlay is open, the window hidden or the app
     /// suspended.
     fn sync_pause(&mut self) {
-        if self.menu_open || self.occluded || self.suspended {
+        if self.menu_open || self.occluded || self.suspended || crate::mods::hooks::overlay_open() {
             self.engine.pause();
         } else {
             self.engine.resume();
@@ -641,6 +648,7 @@ pub fn run(plugins: Vec<Box<dyn ssx3_engine::ssx3_plugin::Plugin>>) {
         std::process::exit(plugins_cli::run(&args[2..], &plugins));
     }
     env_logger::init();
+    let plugins = crate::mods::hooks::plugins(plugins);
     let engine = Engine::boot(EngineConfig {
         find_pack: true,
         plugins,

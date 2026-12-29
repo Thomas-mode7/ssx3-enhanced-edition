@@ -1,22 +1,57 @@
+// SPDX-License-Identifier: MIT
 //! Rider controls: the punch released at take-off, and an easier catch of the
 //! rails met on the ground. Details: `docs/mods/controls.md`.
 
 use std::sync::atomic::{AtomicU32, Ordering};
 
-use ssx3_ee_rt::Cpu;
-use ssx3_ee_rt::cpu::reg::*;
+use ssx3_engine::ssx3_plugin::reg::*;
+use ssx3_engine::ssx3_plugin::{Cpu, HookError, Hooks, Prev};
 use ssx3_game_base::call::{Unwound, gcall};
 use ssx3_game_base::race::rider_handler::{read_natural_air_control, with_natural_air_control};
 use ssx3_game_base::race::{read_rider, with_rider};
 use ssx3_game_base::vbase::vbase;
-use ssx3_plugin::hooks::Prev;
 
-use super::{enabled, is_player, keep_call, wrap};
+use super::config::{self, Controls, ModsConfig};
+use super::{Module, Status, at};
 
-/// `0`: a punch held at take-off keeps charging in the air, as in the original.
-pub const AIR_PUNCH: &str = "SSX3_AIR_PUNCH";
-/// `0`: the original reach of the rail catch on the ground.
-pub const RAIL_ASSIST: &str = "SSX3_RAIL_ASSIST";
+pub const MODULE: Module = Module {
+    title: "Contrôles",
+    summary: "Coup de poing au décollage et accroche des rails.",
+    status: Status::Active,
+    points: &[
+        at(NATURAL_AIR_INPUT, "RiderNaturalAirSub_HandleInput"),
+        at(TRY_START_RAILSLIDE, "Rider_TryStartRailslide"),
+        at(PROBE_RAIL, "Rider_ProbeRail"),
+    ],
+    install,
+    ui,
+};
+
+fn ui(ui: &mut egui::Ui, c: &mut ModsConfig) {
+    let k = &mut c.controls;
+    legacy_or_new(ui, "Coup de poing au décollage", &mut k.air_punch);
+    legacy_or_new(ui, "Accroche des rails au sol", &mut k.rail_assist);
+    ui.label(egui::RichText::new("Legacy : le comportement d'origine.").weak());
+}
+
+/// Every change to the controls is offered as Legacy (the original) or New.
+fn legacy_or_new(ui: &mut egui::Ui, label: &str, new: &mut bool) {
+    ui.horizontal(|ui| {
+        ui.radio_value(new, false, "Legacy");
+        ui.radio_value(new, true, "New");
+        ui.label(label);
+    });
+}
+
+/// One of the switches, off with the mods.
+fn enabled(f: impl FnOnce(&Controls) -> bool) -> bool {
+    config::active(|c| f(&c.controls)).unwrap_or(false)
+}
+
+/// The rider is played on this machine (not a computer rider).
+fn is_player(c: &mut Cpu, rider: u32) -> bool {
+    read_rider(c, rider, |r| r.is_local != 0 && r.view_index >= 0)
+}
 
 /// `RiderNaturalAirSub_HandleInput(self, pad)`.
 const NATURAL_AIR_INPUT: u32 = 0x0012_f730;
@@ -53,10 +88,22 @@ static PROBE: Prev = Prev::new();
 /// The rider whose rail catch is widened, during its `TryStartRailslide` only.
 static CATCHING: AtomicU32 = AtomicU32::new(0);
 
-pub fn install() {
-    wrap(NATURAL_AIR_INPUT, natural_air_input, &NATURAL_AIR);
-    wrap(TRY_START_RAILSLIDE, try_start_railslide, &RAILSLIDE);
-    wrap(PROBE_RAIL, probe_rail, &PROBE);
+fn install(h: &mut Hooks<'_>) -> Result<(), HookError> {
+    h.chain(NATURAL_AIR_INPUT, natural_air_input, &NATURAL_AIR)?;
+    h.chain(TRY_START_RAILSLIDE, try_start_railslide, &RAILSLIDE)?;
+    h.chain(PROBE_RAIL, probe_rail, &PROBE)
+}
+
+/// Run `f` and put back the argument registers and the return address it used.
+fn keep_call<T>(c: &mut Cpu, f: impl FnOnce(&mut Cpu) -> T) -> T {
+    let saved = [A0, A1, A2, A3, RA].map(|r| (r, c.g[r][0]));
+    let pc = c.pc;
+    let v = f(c);
+    for (r, v) in saved {
+        c.g[r][0] = v;
+    }
+    c.pc = pc;
+    v
 }
 
 /// Layer 1 still plays a punch (its wind-up or its strike).
@@ -75,7 +122,7 @@ fn punch_plays(c: &mut Cpu, rider: u32) -> Result<bool, Unwound> {
 fn natural_air_input(c: &mut Cpu) {
     let (this, pad) = (c.g[A0][0] as u32, c.g[A1][0] as u32);
     let rider = vbase(c, this + NAT_RIDER);
-    if !is_player(c, rider) || !enabled(AIR_PUNCH) {
+    if !is_player(c, rider) || !enabled(|k| k.air_punch) {
         return NATURAL_AIR.call(c);
     }
     let Ok(plays) = keep_call(c, |c| punch_plays(c, rider)) else {
@@ -103,7 +150,7 @@ fn natural_air_input(c: &mut Cpu) {
 
 fn try_start_railslide(c: &mut Cpu) {
     let rider = c.g[A0][0] as u32;
-    if !is_player(c, rider) || !enabled(RAIL_ASSIST) {
+    if !is_player(c, rider) || !enabled(|k| k.rail_assist) {
         return RAILSLIDE.call(c);
     }
     let Ok(state) = keep_call(c, |c| gcall(c, GET_MAIN_STATE, [rider])) else {
@@ -146,9 +193,10 @@ mod tests {
     use std::cell::Cell;
 
     use super::*;
+    use ssx3_engine::ssx3_plugin::Slots;
     use ssx3_game_base::race::rider_handler::RIDER_HANDLER_STATE;
 
-    use crate::difftest::{DATA, GAME_GP, RA as BACK, fresh, put_vec};
+    use ssx3_game_base::difftest::{DATA, GAME_GP, RA as BACK, fresh, put_vec};
 
     const RIDER: u32 = DATA + 0x1000;
     const SELF: u32 = DATA + 0x3000;
@@ -160,6 +208,7 @@ mod tests {
     const DIR: u32 = DATA + 0x5010;
 
     fn machine(player: bool) -> Box<Cpu> {
+        config::set(ModsConfig::default());
         let mut c = fresh();
         c.g[GP][0] = GAME_GP as u64;
         with_rider(&mut c, RIDER, |r| {
@@ -198,7 +247,7 @@ mod tests {
 
     /// Whether a rail `gap` units beside the board, parallel to it, is caught.
     fn catches(player: bool, state: u32, gap: f32) -> bool {
-        PROBE.set_for_host(ssx3_ee::get_override(PROBE_RAIL).unwrap());
+        PROBE.set_for_host(ssx3_game::plugin_host::GameSlots.get(PROBE_RAIL).unwrap());
         RAILSLIDE.set_for_host(asks_the_probe);
         let mut c = machine(player);
         c.note_block(BONES, 0x20);

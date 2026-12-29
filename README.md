@@ -1,29 +1,3 @@
-A total noob trying to vibe-code his own ultimate SSX3 experience...
-
-Features :
-
-- Improving SFX qualitiy : hi-res, uncompressed
-- Skybox / billboards enhancement
-- Custom soundtrack
-- All gears, boards and skins unlocked from the start with a "Create Your Rider" menu
-- Choosing Announcer language
-- Removing loading screens / cutscenes, improving travel through the map
-- A "free cam" mode during pause to improve exploration
-- Linking VFX "flames, flares, smoke" to Combo meter with new colors
-- Revamped HUD with "backside / frontside" indicator, a little "Monster Tricks" section
-- Highlighting grinding surfaces and some "out of bond" areas
-- Instant save / load / buying attributes from the Pause menu (the Lodge become completely optionnal)
-- "Free solo" mode : no painting, no fireworks, no neon, no spotlights, no DJ. Just some ambient / atmospheric soundtrack, the whole mountain, the rider. + a POV toggle.
-- Of Course : HD textures, 1080p/4k, 60fps min on a jailbroken PS5 Fat
-
-
-Hope I manage to do 25% of these before the end of winter...
-
-
-
-
-
-
 [![Listed on PlayPorted](https://playported.com/badge.svg)](https://playported.com/ports/433-ssx-3/)
 
 # SSX 3, decompiled
