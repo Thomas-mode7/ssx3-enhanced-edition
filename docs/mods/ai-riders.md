@@ -109,3 +109,11 @@ Separate option: freeze the hidden difficulty. The capped offsets come from E. J
 - Free ride (`GMHandler2_Reset` 0x23b170): `number_ai` = 0, no two-player entry. CPU riders need a cruising behaviour.
 
 To check with the disc: AI paths on these courses and outside events, memory, results screens.
+
+## Sources
+
+- Hidden rider names: SSX 3 guides by vix (v1.6), gondee (v1.0) and E. Robertson (v0.1, GameCube) on GameFAQs.
+  Details and links belong with the unlock list in PR 2.
+- "Fair" rubber banding: Eduardo Jimenez,
+  [The Pure Advantage: Advanced Racing Game AI](https://gamedeveloper.com/design/the-pure-advantage-advanced-racing-game-ai).
+- Everything else: this repository's code.
