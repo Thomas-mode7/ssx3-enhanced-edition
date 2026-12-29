@@ -1,13 +1,14 @@
 // SPDX-License-Identifier: MIT
 //! Comfort: cutscene skips, travel from the map, free camera, DJ language.
 
-use super::{Module, Status, at, config::DjLanguage, config::ModsConfig, no_hooks};
+use super::{Module, Status, at, config::DjLanguage, config::ModsConfig, event_intro};
 
 pub const MODULE: Module = Module {
     title: "Confort (QoL)",
     summary: "Cinématiques, téléportation, Free Cam, langue du DJ.",
-    status: Status::Planned("Jours 2 et 5"),
+    status: Status::Active,
     points: &[
+        at(event_intro::PRE_RACE_LOAD, "GameStatePreRaceLoad_Update"),
         at(0x0027_ac60, "ScriptEngine_QueueRaceCutscene"),
         at(0x0027_aaf8, "ScriptEngine_QueueIntroScripts"),
         at(0x001f_7198, "OVScreenEnterLodge_Init"),
@@ -16,12 +17,17 @@ pub const MODULE: Module = Module {
         at(0x0015_df98, "GameCamera_Update"),
         at(0x002b_03b8, "Speech_GetLanguageFromSuffix"),
     ],
-    install: no_hooks,
+    install: event_intro::install,
     ui,
 };
 
 fn ui(ui: &mut egui::Ui, c: &mut ModsConfig) {
     let q = &mut c.qol;
+    ui.checkbox(
+        &mut q.skip_event_intro,
+        "Passer la cinématique d'avant épreuve",
+    );
+    ui.label(egui::RichText::new("Prévu, sans effet pour l'instant :").weak());
     ui.checkbox(
         &mut q.skip_cutscenes,
         "Passer les cinématiques (hélico, lodge)",

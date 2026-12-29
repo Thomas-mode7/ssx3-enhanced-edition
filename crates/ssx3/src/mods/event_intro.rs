@@ -1,0 +1,104 @@
+// SPDX-License-Identifier: MIT
+//! No cutscene before an event: the riders are placed, then straight to the
+//! event's card and the countdown. Details: `docs/mods/smoothness.md`, part A.
+
+use ssx3_engine::ssx3_plugin::reg::*;
+use ssx3_engine::ssx3_plugin::{Cpu, HookError, Hooks, Prev};
+use ssx3_game_base::call::{Unwound, gcall};
+use ssx3_game_base::script_engine::ScriptEngine;
+
+use super::config;
+use super::controls::keep_call;
+
+/// `GameStatePreRaceLoad_Update(this)`.
+pub const PRE_RACE_LOAD: u32 = 0x0023_43b0;
+/// Its phase word, and the phase that plays the cutscene once all is loaded.
+const PHASE: u32 = 0x1c;
+const PHASE_CUTSCENE: u32 = 3;
+/// `ScriptList_CanSkip(list)`, `ScriptList_SkipCurrent(list)`: what the game
+/// does when the player presses the skip button.
+const CAN_SKIP: u32 = 0x0027_7060;
+const SKIP_CURRENT: u32 = 0x0027_6f48;
+/// The script engine's pointer, below `gp`.
+const GP_ENGINE: u32 = 0x84c;
+
+static LOAD: Prev = Prev::new();
+
+pub fn install(h: &mut Hooks<'_>) -> Result<(), HookError> {
+    h.chain(PRE_RACE_LOAD, pre_race_load, &LOAD)
+}
+
+fn pre_race_load(c: &mut Cpu) {
+    let this = c.g[A0][0] as u32;
+    if config::active(|c| c.qol.skip_event_intro).unwrap_or(false)
+        && c.bus.read32(this + PHASE) == PHASE_CUTSCENE
+        && keep_call(c, skip).is_err()
+    {
+        return;
+    }
+    LOAD.call(c);
+}
+
+/// Press the skip button for the player. A scene the game marks as not
+/// skippable plays as usual.
+fn skip(c: &mut Cpu) -> Result<(), Unwound> {
+    let engine = c.bus.read32((c.g[GP][0] as u32).wrapping_sub(GP_ENGINE));
+    // The cutscene is the first of the engine's two lists.
+    let (list, delay) =
+        c.read_object::<ScriptEngine, _>(engine, |e| (e.nis_lists, e.num_frames_no_skip));
+    if delay == 0 && gcall(c, CAN_SKIP, [list])? != 0 {
+        gcall(c, SKIP_CURRENT, [list])?;
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::mods::config::ModsConfig;
+    use ssx3_game_base::difftest::{DATA, GAME_GP, RA as BACK, fresh};
+
+    const STATE: u32 = DATA + 0x1000;
+    const ENGINE: u32 = DATA + 0x2000;
+    const LIST: u32 = DATA + 0x4000;
+    /// `tNISList`: its queue, state, pending entry and "skipping" words.
+    const QUEUE: u32 = LIST + 0xc;
+    const Q_TAIL: u32 = 0x90;
+    const PLAYING: u32 = 3;
+
+    fn stands_for_the_game(c: &mut Cpu) {
+        c.pc = c.g[RA][0] as u32;
+    }
+
+    /// Whether the scene (its control word) is being skipped after one frame.
+    fn skipped(phase: u32, control: u32, delay: i32) -> bool {
+        LOAD.set_for_host(stands_for_the_game);
+        let mut c = fresh();
+        c.g[GP][0] = GAME_GP as u64;
+        c.bus.write32(STATE + PHASE, phase);
+        c.bus.write32(GAME_GP - GP_ENGINE, ENGINE);
+        c.bus.write32(ENGINE + 0x54c, LIST);
+        c.bus.write32(ENGINE + 0x554, delay as u32);
+        // One entry in the queue, playing, none after it.
+        c.bus.write32(LIST, ENGINE);
+        c.bus.write32(QUEUE + Q_TAIL, 1);
+        c.bus.write32(QUEUE + 8, control);
+        c.bus.write32(LIST + 0xa4, PLAYING);
+        c.bus.write32(LIST + 0xbc, u32::MAX);
+        c.g[A0][0] = STATE as u64;
+        c.g[RA][0] = BACK as u64;
+        c.pc = PRE_RACE_LOAD;
+        pre_race_load(&mut c);
+        assert_eq!((c.pc, c.g[A0][0] as u32), (BACK, STATE));
+        c.bus.read32(LIST + 0xc8) != 0
+    }
+
+    #[test]
+    fn only_a_skippable_scene_is_skipped_once_all_is_loaded() {
+        config::set(ModsConfig::default());
+        assert!(skipped(PHASE_CUTSCENE, 1, 0));
+        assert!(!skipped(2, 1, 0), "still loading the riders");
+        assert!(!skipped(PHASE_CUTSCENE, 0, 0), "not skippable");
+        assert!(!skipped(PHASE_CUTSCENE, 1, 5), "the game's own delay");
+    }
+}

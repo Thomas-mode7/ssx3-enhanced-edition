@@ -1,6 +1,6 @@
 # Smoothness: ideas and findings
 
-As of 2026-12-29, read from `main`. Only part D is written in code. The game has not been
+As of 2026-12-29, read from `main`. Only parts A and D are written in code. The game has not been
 run (that needs the disc image): the findings come from the code, the gains are still to be measured.
 See also `controls.md` (punch, rails) and `visual-aids.md` (Out of Bounds, minimap,
 snowflakes).
@@ -31,7 +31,10 @@ event, Cross, countdown. This is already the game's order, with the cutscene on 
 - Use the skip the game provides, `ScriptList_SkipCurrent` (0x276f48,
   `ssx3-game-scripter/src/datamanager.rs`), which stops scripts and videos cleanly. It refuses scenes
   marked as not skippable (control bit 0).
-- Effort: small. Replaces the "flythrough" part of idea 10.
+- Coded in `crates/ssx3/src/mods/event_intro.rs` (`qol.skip_event_intro`, on by default), not tried in
+  game yet: in phase 3, it presses skip as the player would, when the game allows it
+  (`ScriptList_CanSkip`, 0x277060, and no skip delay). Scenes marked as not skippable still play.
+- Replaces the "flythrough" part of idea 10.
 
 **B. No more conversation with each peak's boss.** Probably the same script list system, but the scene
 cannot be identified without the disc data. With the disc image: log `ScriptList_AddChoice` (0x275ed0:

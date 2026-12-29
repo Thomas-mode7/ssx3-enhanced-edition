@@ -56,6 +56,8 @@ section! {
 section! {
     /// `qol.rs`.
     Qol {
+        /// No cutscene before an event.
+        skip_event_intro: bool = true,
         skip_cutscenes: bool = false,
         global_teleport: bool = false,
         free_cam: bool = false,
