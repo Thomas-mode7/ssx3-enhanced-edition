@@ -13,12 +13,12 @@ A relaxed free ride: the mountain without the show. Code: `crates/ssx3/src/mods/
 
 **The view.** After `GameCamera_ComputeView` 0x15e668, on the chase camera only (scripts and finish keep theirs). Eyes 20 units ahead of the head bone (`bone_head`) and 8 above. With the horizon locked it looks along the smoothed velocity, without roll; slowly, along the board, in the sense of the last heading (riding switch does not turn the view). Unlocked, it follows the body, flips included. The game's `CameraBase_UpdateMatrices` 0x15d928 makes the matrix; its quaternion is the inverse of the usual one, on axes x forward, y left, z up. The field of view is the game's.
 
-**Scenery removed** (`free_solo_scenery.rs`), a switch per family in F2: neons; searchlights, lasers and flashes; signs and screens; arches and gates; fireworks; flags; crowd, speakers and blimps; arrows and markings.
+**Scenery removed** (`free_solo_scenery.rs`), a switch per family in F2: neons; searchlights, lasers and flashes; signs and screens; arches and gates; fireworks; flags; crowd, towers, blimps and balloons; arrows and markings.
 - Every instance has a name on the disc: `DATA/WORLDS/BAM.BIG` (a plain `BIGF`), `bam.psm` (names) and `bam.phm` (ids), same order, section 1. The id is the instance's `+0x78`: number << 8 | section; checked in game on Snow Jam. They are read from the player's disc at start; the repository only has the families' patterns.
 - Hidden when drawn, nothing is written in the object: `PS2GraphicsMan_v95` (DrawModel) 0x37e238 (static ones) and `ModObj_Render` 0x356298 (scripted ones, and the particles they throw). Flags, sprite crowds and model crowds have managers of their own, skipped whole. Hidden things cast no sun shadow (`world_casters::set_hidden_hook`).
 - **Solid things stay in sight** (`+0x88`, the collision shape, is set): hiding them would leave invisible obstacles. F2 names those near the rider; an option removes them too.
 - Arches, flags and markings come back during a challenge.
-- Metro City (section 16) keeps everything, seen from any track.
+- Metro City (sections 14 and 16) keeps everything, seen from any track.
 - "Décor au centre de l'image" lists what is ahead by name, nearest to the centre first; ticking a name removes that kind (`free_solo.hide_names`).
 
 **Light at night.** Nothing here darkens the snow: the terrain's light is baked in its colours, and the lights that shine on riders are records of their own, apart from the lamp models and the halos (`docs/investigation/world-lights.md`).

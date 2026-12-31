@@ -68,7 +68,8 @@ pub const FAMILIES: [Family; 8] = [
             "neontube*",
             "neon_eb*",
             "neon_sb*",
-            "glass_tube_neonrim*",
+            "glass_tube*",
+            "neontubeend*",
             "neon_tube_ssb*",
         ],
     },
@@ -85,6 +86,7 @@ pub const FAMILIES: [Family; 8] = [
             "cameraflash*",
             "popflash*",
             "towerflash*",
+            "underlite*",
         ],
     },
     Family {
@@ -104,6 +106,8 @@ pub const FAMILIES: [Family; 8] = [
             "banner*",
             "tri_ad_boards*",
             "adboardcurve*",
+            "leftstarleg*",
+            "smallstar*",
         ],
     },
     Family {
@@ -118,6 +122,7 @@ pub const FAMILIES: [Family; 8] = [
             "checkpoint*",
             "finish_gate*",
             "challenge*gate*",
+            "bigchal*",
         ],
     },
     Family {
@@ -131,20 +136,39 @@ pub const FAMILIES: [Family; 8] = [
             "seqgush*",
             "firegush*",
             "midfirepop*",
-            "startfirepop*",
+            "startfire*",
+            "showergush*",
+            "orangegush*",
+            "minipop*",
         ],
     },
     Family {
         label: "Drapeaux et fanions",
         switch: |f| &mut f.flags,
         guides: true,
-        names: &["flg_flag*", "flg_streamer*", "flagpole*", "streamerpole*"],
+        names: &[
+            "flg_flag*",
+            "flg_streamer*",
+            "flagpole*",
+            "streamerpole*",
+            "flagholder*",
+        ],
     },
     Family {
-        label: "Public, enceintes et dirigeables",
+        label: "Public, tours et ballons",
         switch: |f| &mut f.crowd,
         guides: false,
-        names: &["crowdpod*", "speakertower*", "blimp*"],
+        names: &[
+            "crowdpod*",
+            "crowd2d*",
+            "crowdcrash*",
+            "mediatower*",
+            "scaffold_tri*",
+            "element_platform*",
+            "balloon*",
+            "speakertower*",
+            "blimp*",
+        ],
     },
     Family {
         label: "Flèches et marquages",
@@ -237,8 +261,10 @@ fn family(kind: &str) -> Option<usize> {
 
 /// An instance's id: its number, then its section in the low byte.
 type Rid = u32;
-/// Metro City's section: it keeps everything.
-const METRO_CITY: u32 = 16;
+/// Metro City's two sections: they keep everything.
+fn metro_city(rid: Rid) -> bool {
+    matches!(rid & 0xff, 14 | 16)
+}
 
 struct Names {
     /// The kind of each.
@@ -250,7 +276,7 @@ impl Names {
     fn new(all: HashMap<Rid, String>) -> Names {
         let families = all
             .iter()
-            .filter(|(rid, _)| **rid & 0xff != METRO_CITY)
+            .filter(|(rid, _)| !metro_city(**rid))
             .filter_map(|(rid, name)| Some((*rid, family(name)? as u8)))
             .collect();
         Names { all, families }
@@ -448,7 +474,7 @@ pub fn frame(now: Option<(&SceneryFamilies, &[String], bool, Sight)>) {
             picked.ids = names
                 .all
                 .iter()
-                .filter(|(rid, n)| **rid & 0xff != METRO_CITY && picks.contains(n))
+                .filter(|(rid, n)| !metro_city(**rid) && picks.contains(n))
                 .map(|(rid, _)| *rid)
                 .collect();
         }
@@ -465,7 +491,7 @@ const SHAPE: u32 = 0x88;
 
 /// Whether the instance with this id is hidden; `solid`: riders hit it.
 fn hidden(rid: Rid, solid: bool, mask: u32) -> bool {
-    if rid & 0xff == METRO_CITY {
+    if metro_city(rid) {
         return false;
     }
     // (A pick is something the player has looked at, solid or not.)
@@ -757,6 +783,7 @@ mod tests {
         let names = Names::new(all);
         assert!(names.families.contains_key(&0x7708));
         assert!(!names.families.contains_key(&0x7710), "Metro City");
+        assert!(metro_city(0x1230e) && !metro_city(0x1230f));
         assert!(parse(&psm, &phm[..phm.len() - 4]).is_err());
         assert!(parse(&[], &[]).is_err());
     }
