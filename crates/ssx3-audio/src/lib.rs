@@ -298,16 +298,16 @@ fn start_pull() -> Option<Ring> {
 /// Adds sound to a block of the game's before the [`Sink`] takes it.
 pub type Mixer = fn(SpeakerLayout, &mut [i16]);
 
-static MIXER: std::sync::OnceLock<Mixer> = std::sync::OnceLock::new();
+static MIXERS: Mutex<Vec<Mixer>> = Mutex::new(Vec::new());
 
-/// Mix `f` into everything the game plays (the first one set stays).
-pub fn set_mixer(f: Mixer) {
-    let _ = MIXER.set(f);
+/// Mix `f` into everything the game plays, after those added before.
+pub fn add_mixer(f: Mixer) {
+    MIXERS.lock().unwrap_or_else(|e| e.into_inner()).push(f);
 }
 
-/// Let the [`Mixer`], if any, add to the interleaved frames `s`.
+/// Let each [`Mixer`] add to the interleaved frames `s`.
 pub fn mix(layout: SpeakerLayout, s: &mut [i16]) {
-    if let Some(f) = MIXER.get() {
+    for f in MIXERS.lock().unwrap_or_else(|e| e.into_inner()).iter() {
         f(layout, s);
     }
 }

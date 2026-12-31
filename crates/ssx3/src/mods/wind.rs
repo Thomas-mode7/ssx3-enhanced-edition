@@ -40,7 +40,7 @@ fn ui(ui: &mut egui::Ui, c: &mut ModsConfig) {
 }
 
 /// `SSXAudioSystem_UpdateMusicIntensity(sys)`: once per frame while a game is loaded.
-const UPDATE_INTENSITY: u32 = 0x0028_c8c8;
+pub(super) const UPDATE_INTENSITY: u32 = 0x0028_c8c8;
 /// `SSXAudioSystem_StartAmbienceLoop(sys)`: the original wind.
 const START_WIND_LOOP: u32 = 0x0029_10e0;
 /// `SSXAudioSystem_FindRider(sys, which)`, and the leading local player.
@@ -59,9 +59,9 @@ static WIND_LOOP: Prev = Prev::new();
 
 /// What the rider hears, as the game last said.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
-struct Rider {
-    kmh: f32,
-    in_air: bool,
+pub(super) struct Rider {
+    pub kmh: f32,
+    pub in_air: bool,
     /// 0 to 1 and above: the effects' volume times the overlay's.
     volume: f32,
 }
@@ -81,7 +81,7 @@ static WIND: Mutex<Option<Wind>> = Mutex::new(None);
 fn install(h: &mut Hooks<'_>) -> Result<(), HookError> {
     h.chain(UPDATE_INTENSITY, update_intensity, &INTENSITY)?;
     h.chain(START_WIND_LOOP, start_wind_loop, &WIND_LOOP)?;
-    ssx3_audio::set_mixer(mix);
+    ssx3_audio::add_mixer(mix);
     Ok(())
 }
 
@@ -116,7 +116,8 @@ fn update_intensity(c: &mut Cpu) {
     }
 }
 
-fn listen(c: &mut Cpu, sys: u32) -> Result<Option<Rider>, Unwound> {
+/// The rider now; `None` while the game is paused.
+pub(super) fn listen(c: &mut Cpu, sys: u32) -> Result<Option<Rider>, Unwound> {
     let (paused, volume) = read_audio(c, sys, |a| {
         (
             a.audio_paused != 0 || a.sfx_paused != 0,
@@ -171,26 +172,27 @@ fn mix_wind(new: bool, layout: SpeakerLayout, out: &mut [i16]) {
     if w.synth.is_silent() {
         return;
     }
+    for frame in out.chunks_exact_mut(layout.channels()) {
+        let sound = w.synth.frame();
+        add_frame(layout, frame, sound, REAR);
+    }
+}
+
+/// Add a stereo frame (1.0 being full scale) to one of the game's. The rears
+/// take the other side at `rear`: wider than two copies.
+pub(super) fn add_frame(layout: SpeakerLayout, frame: &mut [i16], [l, r]: [f32; 2], rear: f32) {
+    let mut add = |k: usize, v: f32| {
+        frame[k] = (frame[k] as f32 + v * 32767.0).clamp(-32768.0, 32767.0) as i16;
+    };
+    if layout == SpeakerLayout::Mono {
+        return add(0, (l + r) * 0.5);
+    }
+    add(0, l);
+    add(1, r);
     let n = layout.channels();
-    for frame in out.chunks_exact_mut(n) {
-        let [l, r] = w.synth.frame();
-        let mut add = |k: usize, v: f32| {
-            frame[k] = (frame[k] as f32 + v * 32767.0).clamp(-32768.0, 32767.0) as i16;
-        };
-        match layout {
-            SpeakerLayout::Mono => add(0, (l + r) * 0.5),
-            SpeakerLayout::Stereo => {
-                add(0, l);
-                add(1, r);
-            }
-            // The rears take the other side, lower: wider than two copies.
-            SpeakerLayout::Quad | SpeakerLayout::Surround51 => {
-                add(0, l);
-                add(1, r);
-                add(n - 2, r * REAR);
-                add(n - 1, l * REAR);
-            }
-        }
+    if n > 2 && rear > 0.0 {
+        add(n - 2, r * rear);
+        add(n - 1, l * rear);
     }
 }
 

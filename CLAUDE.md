@@ -87,6 +87,7 @@ Lire la note du sujet avant de commencer, y écrire toute découverte utile avan
 - `docs/mods/audio-dj.md` : voix, musique, langue.
 - `docs/mods/music.md` : sections et couches des chansons, morceaux personnels.
 - `docs/mods/sfx.md` : bruitages, vent Legacy / New (`wind.rs`, `wind_synth.rs`).
+- `docs/mods/free-solo-music.md` : BO du Free Solo, dossier et format des morceaux.
 - `docs/mods/sauvegarde-progression.md` : carte mémoire, tenues, Uber Tricks.
 - `docs/mods/camera-hud-cinematiques.md` : caméra, HUD, cinématiques, carte globale.
 

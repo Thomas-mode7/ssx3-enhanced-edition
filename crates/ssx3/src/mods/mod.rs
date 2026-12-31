@@ -13,12 +13,14 @@ pub mod combo_vfx;
 pub mod config;
 pub mod controls;
 pub mod free_solo;
+pub mod free_solo_music;
 pub mod graphics_env;
 pub mod hooks;
 mod overlay;
 pub mod progression;
 pub mod qol;
 mod raster;
+mod stems;
 pub mod visual_aids;
 pub mod wind;
 mod wind_synth;
@@ -76,6 +78,7 @@ pub const MODULES: &[&Module] = &[
     &free_solo::MODULE,
     &audio_engine::MODULE,
     &wind::MODULE,
+    &free_solo_music::MODULE,
 ];
 
 #[cfg(test)]
