@@ -44,6 +44,69 @@ section! {
     }
 }
 
+/// How good the computer riders are.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Difficulty {
+    Original,
+    /// Two levels above the player.
+    #[default]
+    Hard,
+    /// Four levels above the player, and the best lines.
+    Expert,
+    /// Every attribute and skill at its maximum, on every event.
+    Legend,
+}
+
+/// The change of a computer rider's speed with its distance to the player.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum RubberBand {
+    Original,
+    Off,
+    /// None on the speed; a little more or less risk instead.
+    #[default]
+    Fair,
+}
+
+/// Which profiles the computer riders get.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Field {
+    Originals,
+    #[default]
+    Mixed,
+    Speeders,
+    Freestylers,
+    Technicians,
+    Brawlers,
+    Blockers,
+}
+
+/// How often a blocker gets in the player's way.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Blockers {
+    Never,
+    #[default]
+    Sometimes,
+    Often,
+    Always,
+}
+
+section! {
+    /// `ai_riders.rs`: on unless switched off.
+    AiRiders {
+        difficulty: Difficulty = Difficulty::Hard,
+        rubber_band: RubberBand = RubberBand::Fair,
+        /// Wins and losses no longer change the hidden difficulty.
+        freeze_difficulty: bool = false,
+        personalities: bool = true,
+        field: Field = Field::Mixed,
+        blockers: Blockers = Blockers::Sometimes,
+    }
+}
+
 section! {
     /// `progression.rs`.
     Progression {
@@ -124,6 +187,7 @@ section! {
         version: u32 = FORMAT_VERSION,
         /// Off: no module acts, whatever its own switches say.
         enabled: bool = true,
+        ai_riders: AiRiders = AiRiders::default(),
         controls: Controls = Controls::default(),
         progression: Progression = Progression::default(),
         qol: Qol = Qol::default(),

@@ -8,6 +8,7 @@
 //! by address, so no decompiled file changes. A module whose options are
 //! neutral leaves the game exactly as it was.
 
+pub mod ai_riders;
 pub mod audio_engine;
 pub mod combo_vfx;
 pub mod config;
@@ -66,6 +67,7 @@ fn no_hooks(_: &mut Hooks<'_>) -> Result<(), HookError> {
 /// Every module, in the overlay's order.
 pub const MODULES: &[&Module] = &[
     &graphics_env::MODULE,
+    &ai_riders::MODULE,
     &controls::MODULE,
     &progression::MODULE,
     &qol::MODULE,
