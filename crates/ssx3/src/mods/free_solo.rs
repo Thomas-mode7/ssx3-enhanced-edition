@@ -18,7 +18,8 @@ use ssx3_game_base::wscript_state::the_wscript_man;
 #[cfg(not(test))]
 use super::config;
 use super::config::{FreeSolo, ModsConfig};
-use super::{Module, Status, at};
+use super::free_solo_scenery::{self as scenery, Sight};
+use super::{HookPoint, Module, Status, at};
 
 const COMPUTE_VIEW: u32 = 0x0015_e668;
 const HUD_RENDER: u32 = 0x001e_c3f8;
@@ -26,17 +27,27 @@ const DJ_SPEECH_ON: u32 = 0x0029_f0d8;
 const ARCADE_SPEECH_ON: u32 = 0x0029_f160;
 const ADD_HALOS: u32 = 0x002e_2ff8;
 
-pub const MODULE: Module = Module {
-    title: "Free Solo",
-    summary: "La montagne en balade libre, sans halos, voix ni HUD.",
-    status: Status::Active,
-    points: &[
+const POINTS: [HookPoint; 10] = {
+    let [a, b, c, d, e] = scenery::POINTS;
+    [
         at(COMPUTE_VIEW, "GameCamera_ComputeView"),
         at(HUD_RENDER, "cOVStateHUD1P_Render"),
         at(DJ_SPEECH_ON, "SSXAudioSystem_IsDJSpeechOn"),
         at(ARCADE_SPEECH_ON, "SSXAudioSystem_IsArcadeSpeechOn"),
         at(ADD_HALOS, "LensFX_AddSources"),
-    ],
+        a,
+        b,
+        c,
+        d,
+        e,
+    ]
+};
+
+pub const MODULE: Module = Module {
+    title: "Free Solo",
+    summary: "La montagne en balade libre, sans halos, voix ni HUD.",
+    status: Status::Active,
+    points: &POINTS,
     install,
     ui,
 };
@@ -46,10 +57,15 @@ fn install(h: &mut Hooks<'_>) -> Result<(), HookError> {
     h.chain(HUD_RENDER, hud_render, &PREV_HUD)?;
     h.chain(DJ_SPEECH_ON, dj_speech_on, &PREV_DJ)?;
     h.chain(ARCADE_SPEECH_ON, arcade_speech_on, &PREV_ARCADE)?;
-    h.chain(ADD_HALOS, add_halos, &PREV_HALOS)
+    h.chain(ADD_HALOS, add_halos, &PREV_HALOS)?;
+    scenery::install(h)
 }
 
 fn ui(ui: &mut egui::Ui, c: &mut ModsConfig) {
+    egui::ScrollArea::vertical().show(ui, |ui| page(ui, c));
+}
+
+fn page(ui: &mut egui::Ui, c: &mut ModsConfig) {
     let f = &mut c.free_solo;
     ui.checkbox(&mut f.enabled, "Mode Free Solo (en balade libre)");
     ui.add_enabled_ui(f.enabled, |ui| {
@@ -58,8 +74,10 @@ fn ui(ui: &mut egui::Ui, c: &mut ModsConfig) {
         ui.strong("Vue subjective : appuyer sur L3");
         ui.checkbox(&mut f.horizon_lock, "Verrouiller l'horizon");
         ui.add(egui::Slider::new(&mut f.smoothing, 0.0..=1.0).text("Lissage"));
+        ui.add_space(4.0);
+        scenery::ui(ui, &mut f.remove, &mut f.hide_names);
     });
-    ui.label(egui::RichText::new("Metro City garde ses néons et ses halos.").weak());
+    ui.label(egui::RichText::new("Metro City garde tout son décor.").weak());
 }
 
 // --- When it applies. ---
@@ -107,7 +125,7 @@ fn is_metro_city(c: &mut Cpu, track: u32) -> bool {
 }
 
 /// Metro City keeps its scenery as it is.
-fn in_metro_city(c: &mut Cpu) -> bool {
+pub(super) fn in_metro_city(c: &mut Cpu) -> bool {
     let track = c.bus.read32(RACE_TRACK);
     if is_metro_city(c, track) {
         return true;
@@ -129,7 +147,7 @@ fn in_metro_city(c: &mut Cpu) -> bool {
 }
 
 /// Leave the function without running it.
-fn skip(c: &mut Cpu) {
+pub(super) fn skip(c: &mut Cpu) {
     c.pc = c.g[RA][0] as u32;
 }
 
@@ -251,7 +269,7 @@ impl StickClick {
     }
 }
 
-fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
+pub(super) fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
     m.lock().unwrap_or_else(|e| e.into_inner())
 }
 
@@ -517,9 +535,26 @@ fn compute_view(c: &mut Cpu) {
         // The next ride starts with the game's camera.
         FIRST_PERSON.store(false, Ordering::Relaxed);
         *lock(&HEAD) = None;
+        scenery::frame(None);
         return;
     };
-    let Some(rider) = followed_rider(c, camera) else {
+    let Ok(challenge) = in_challenge(c) else {
+        return; // The game left this call.
+    };
+    let rider = followed_rider(c, camera);
+    first_person(c, camera, rider, &f);
+    let (eye, direction) = c.read_object::<GameCamera, _>(camera, |g| (g.eye, g.direction));
+    let xyz = |v: [u32; 4]| [v[0], v[1], v[2]].map(f32::from_bits);
+    let sight = Sight {
+        eye: xyz(eye),
+        forward: xyz(direction),
+    };
+    scenery::frame(Some((&f.remove, &f.hide_names, challenge, sight)));
+}
+
+/// The view from the head, when it is on and the camera follows a rider.
+fn first_person(c: &mut Cpu, camera: u32, rider: Option<u32>, f: &FreeSolo) {
+    let Some(rider) = rider else {
         return;
     };
     SINCE_RIDE.store(0, Ordering::Relaxed);
@@ -535,7 +570,7 @@ fn compute_view(c: &mut Cpu) {
     let dt = ssx3_game_base::tick::dt(c);
     let head = {
         let mut last = lock(&HEAD);
-        let next = Head::next(*last, camera, &body, &f, dt);
+        let next = Head::next(*last, camera, &body, f, dt);
         *last.insert(next)
     };
     look(c, camera, &head);

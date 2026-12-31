@@ -120,6 +120,16 @@ fn shown_only() -> bool {
     filter() & SHOWN_ONLY != 0
 }
 
+/// Whether an instance is one a plugin does not draw: it casts nothing.
+pub type HiddenHook = fn(&dyn Mem, u32) -> bool;
+
+static HIDDEN: std::sync::OnceLock<HiddenHook> = std::sync::OnceLock::new();
+
+/// Set once; the first call wins.
+pub fn set_hidden_hook(hook: HiddenHook) {
+    let _ = HIDDEN.set(hook);
+}
+
 /// The world's casters: world-space triangles, per vertex its position and
 /// its triangle's normal (oriented up, +z: the terrain's sky side).
 #[derive(Debug, Default)]
@@ -379,6 +389,7 @@ impl CasterCache {
                                 m,
                                 sections.wrapping_add((slot as i32 as u32) * 0x18) + 0x3f0,
                             ) == 3)))
+                && !HIDDEN.get().is_some_and(|hidden| hidden(m, i))
         };
         let mut set = Vec::new();
         let mut lights = Vec::new();

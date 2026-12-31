@@ -85,10 +85,29 @@ section! {
 }
 
 section! {
+    /// `free_solo_scenery.rs`: the families of scenery Free Solo removes.
+    SceneryFamilies {
+        neons: bool = true,
+        spotlights: bool = true,
+        signs: bool = true,
+        arches: bool = true,
+        fireworks: bool = true,
+        flags: bool = true,
+        crowd: bool = true,
+        markings: bool = true,
+        /// Also what riders can hit.
+        solid_too: bool = false,
+    }
+}
+
+section! {
     /// `free_solo.rs`.
     FreeSolo {
         enabled: bool = false,
         minimal_hud: bool = true,
+        remove: SceneryFamilies = SceneryFamilies::default(),
+        /// More scenery to remove, by name.
+        hide_names: Vec<String> = Vec::new(),
         horizon_lock: bool = true,
         smoothing: f32 = 0.5,
     }

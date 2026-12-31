@@ -1,0 +1,862 @@
+// SPDX-License-Identifier: MIT
+//! Free Solo: which of the course's scenery is not drawn. The names come from
+//! the player's own disc; this file only knows families of names. Nothing is
+//! removed from the world: what can be hit stays drawn unless asked for.
+//! Details: `docs/mods/free-solo.md`.
+
+use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::path::PathBuf;
+use std::sync::atomic::{AtomicU32, Ordering};
+use std::sync::{Mutex, OnceLock};
+
+use ssx3_engine::ssx3_plugin::reg::{A0, A1};
+use ssx3_engine::ssx3_plugin::{Cpu, HookError, Hooks, Prev};
+use ssx3_game_base::obj_node::node_instance;
+use ssx3_render::chain::Mem;
+
+use super::config::SceneryFamilies;
+use super::free_solo::{in_metro_city, lock, skip};
+use super::{HookPoint, at};
+
+const DRAW_MODEL: u32 = 0x0037_e238;
+const OBJECT_RENDER: u32 = 0x0035_6298;
+const FLAGS_RENDER: u32 = 0x0034_c7f8;
+const CROWD_SPRITES: u32 = 0x0022_9ba8;
+const CROWD_MODELS: u32 = 0x0034_4138;
+
+pub const POINTS: [HookPoint; 5] = [
+    at(DRAW_MODEL, "PS2GraphicsMan_v95"),
+    at(OBJECT_RENDER, "ModObj_Render"),
+    at(FLAGS_RENDER, "cFlagManager_Render"),
+    at(CROWD_SPRITES, "CrowdMan2d_RenderSprites"),
+    at(CROWD_MODELS, "CrowdMan3d_Render"),
+];
+
+pub fn install(h: &mut Hooks<'_>) -> Result<(), HookError> {
+    h.chain(DRAW_MODEL, draw_model, &PREV_MODEL)?;
+    h.chain(OBJECT_RENDER, object_render, &PREV_OBJECT)?;
+    h.chain(FLAGS_RENDER, flags_render, &PREV_FLAGS)?;
+    h.chain(CROWD_SPRITES, crowd_sprites, &PREV_SPRITES)?;
+    h.chain(CROWD_MODELS, crowd_models, &PREV_CROWD)?;
+    ssx3_render::world_casters::set_hidden_hook(casts_nothing);
+    std::thread::spawn(|| {
+        let _ = NAMES.set(read_names().map(Names::new));
+    });
+    Ok(())
+}
+
+// --- The families. ---
+
+pub struct Family {
+    pub label: &'static str,
+    pub switch: fn(&mut SceneryFamilies) -> &mut bool,
+    /// Also marks the way in a challenge: drawn while one runs.
+    guides: bool,
+    /// Of [`kind`]s; `*`: anything.
+    names: &'static [&'static str],
+}
+
+const FLAGS: usize = 5;
+const CROWD: usize = 6;
+
+pub const FAMILIES: [Family; 8] = [
+    Family {
+        label: "Néons",
+        switch: |f| &mut f.neons,
+        guides: false,
+        names: &[
+            "neontube*",
+            "neon_eb*",
+            "neon_sb*",
+            "glass_tube_neonrim*",
+            "neon_tube_ssb*",
+        ],
+    },
+    Family {
+        label: "Projecteurs, lasers et flashs",
+        switch: |f| &mut f.spotlights,
+        guides: false,
+        names: &[
+            "searchlight*",
+            "pinlight*",
+            "uplight*",
+            "duolight*",
+            "laser_base*",
+            "cameraflash*",
+            "popflash*",
+            "towerflash*",
+        ],
+    },
+    Family {
+        label: "Enseignes et écrans",
+        switch: |f| &mut f.signs,
+        guides: false,
+        names: &[
+            "billboard*",
+            "animbillboard*",
+            "lighted_billboard*",
+            "jumbotron*",
+            "loga",
+            "multia*",
+            "multib*",
+            "multic*",
+            "multid*",
+            "banner*",
+            "tri_ad_boards*",
+            "adboardcurve*",
+        ],
+    },
+    Family {
+        label: "Arches et portes",
+        switch: |f| &mut f.arches,
+        guides: true,
+        names: &[
+            "racegate*",
+            "flg_racegate*",
+            "newarch*",
+            "eventarch*",
+            "checkpoint*",
+            "finish_gate*",
+            "challenge*gate*",
+        ],
+    },
+    Family {
+        label: "Feux d'artifice",
+        switch: |f| &mut f.fireworks,
+        guides: false,
+        names: &[
+            "seqpop*",
+            "ezseqpop*",
+            "ezseqemit*",
+            "seqgush*",
+            "firegush*",
+            "midfirepop*",
+            "startfirepop*",
+        ],
+    },
+    Family {
+        label: "Drapeaux et fanions",
+        switch: |f| &mut f.flags,
+        guides: true,
+        names: &["flg_flag*", "flg_streamer*", "flagpole*", "streamerpole*"],
+    },
+    Family {
+        label: "Public, enceintes et dirigeables",
+        switch: |f| &mut f.crowd,
+        guides: false,
+        names: &["crowdpod*", "speakertower*", "blimp*"],
+    },
+    Family {
+        label: "Flèches et marquages",
+        switch: |f| &mut f.markings,
+        guides: true,
+        names: &[
+            "hs_arrow*",
+            "pointa*",
+            "pointb*",
+            "pointc*",
+            "pointd*",
+            "yellow",
+        ],
+    },
+];
+
+/// Never hidden by a family: what lights the way, and what is not scenery.
+const KEPT: &[&str] = &[
+    "gameplay_light_fixtures*",
+    "stlamps*",
+    "roadflare*",
+    "reset_plane*",
+    "*collision*",
+    "bcvolume*",
+    "rail*",
+    "collecta*",
+    "bcteleport*",
+];
+
+fn matches(pattern: &[u8], name: &[u8]) -> bool {
+    match pattern.split_first() {
+        None => name.is_empty(),
+        Some((b'*', rest)) => (0..=name.len()).any(|i| matches(rest, &name[i..])),
+        Some((p, rest)) => name
+            .split_first()
+            .is_some_and(|(n, name)| p == n && matches(rest, name)),
+    }
+}
+
+/// At the start of the kind, or of one of its words.
+fn any(patterns: &[&str], kind: &str) -> bool {
+    let kind = kind.as_bytes();
+    let starts = (0..kind.len()).filter(|i| *i == 0 || kind[i - 1] == b'_');
+    starts
+        .flat_map(|i| patterns.iter().map(move |p| (i, p)))
+        .any(|(i, p)| matches(p.as_bytes(), &kind[i..]))
+}
+
+/// What an instance is, from its name (`mdl_<track>_<kind>_<numbers>`):
+/// without the track, the numbers and the prefixes.
+fn kind(name: &str) -> String {
+    let name = name.to_ascii_lowercase();
+    let number = |w: &str| w.bytes().all(|b| b.is_ascii_digit());
+    let track = |w: &str| {
+        let b = w.as_bytes();
+        b.len() == 4
+            && matches!(b[0], b'a'..=b'e')
+            && b[1..3].iter().all(u8::is_ascii_lowercase)
+            && matches!(b[3], b'1'..=b'9')
+    };
+    let prefix = |w: &&str| {
+        number(w)
+            || track(w)
+            || matches!(
+                *w,
+                "mdl" | "top" | "ip" | "obj" | "a" | "b" | "c" | "d" | "e"
+            )
+    };
+    let mut words: Vec<&str> = name
+        .split('_')
+        .skip_while(prefix)
+        .filter(|w| !track(w))
+        .collect();
+    while words.len() > 1 && words.last().is_some_and(|w| number(w)) {
+        words.pop();
+    }
+    let kind = words.join("_");
+    let kind = kind.trim_end_matches(|c: char| c.is_ascii_digit());
+    if kind.is_empty() { name } else { kind.into() }
+}
+
+fn family(kind: &str) -> Option<usize> {
+    if any(KEPT, kind) {
+        return None;
+    }
+    FAMILIES.iter().position(|f| any(f.names, kind))
+}
+
+// --- The names. ---
+
+/// An instance's id: its number, then its section in the low byte.
+type Rid = u32;
+/// Metro City's section: it keeps everything.
+const METRO_CITY: u32 = 16;
+
+struct Names {
+    /// The kind of each.
+    all: HashMap<Rid, String>,
+    families: HashMap<Rid, u8>,
+}
+
+impl Names {
+    fn new(all: HashMap<Rid, String>) -> Names {
+        let families = all
+            .iter()
+            .filter(|(rid, _)| **rid & 0xff != METRO_CITY)
+            .filter_map(|(rid, name)| Some((*rid, family(name)? as u8)))
+            .collect();
+        Names { all, families }
+    }
+}
+
+static NAMES: OnceLock<Result<Names, String>> = OnceLock::new();
+
+fn names() -> Option<&'static Names> {
+    NAMES.get()?.as_ref().ok()
+}
+
+const WORLD: &str = "DATA/WORLDS/BAM.BIG";
+
+/// The kinds of the mountain's instances, from the disc image (or its
+/// extracted files).
+fn read_names() -> Result<HashMap<Rid, String>, String> {
+    let r = Archive::open().and_then(|mut a| {
+        let names = a.file("bam.psm")?;
+        let ids = a.file("bam.phm")?;
+        parse(&names, &ids)
+    });
+    match &r {
+        Ok(n) => eprintln!("[free solo] {} scenery names read", n.len()),
+        Err(e) => eprintln!("[free solo] scenery names: {e}; nothing is hidden"),
+    }
+    r
+}
+
+enum Archive {
+    File(std::fs::File),
+    Disc(ssx3_core::iso::Disc, u32),
+}
+
+impl Archive {
+    fn open() -> Result<Archive, String> {
+        if let Some(dir) = ssx3_core::config::var_os("SSX3_DATA_DIR")
+            && let Ok(f) = std::fs::File::open(PathBuf::from(dir).join(WORLD))
+        {
+            return Ok(Archive::File(f));
+        }
+        let path = ssx3_core::platform_paths::data_file_utf8(
+            "SSX3_ISO",
+            "SSX 3 (USA).iso",
+            PathBuf::from("SSX 3 (USA).iso"),
+        );
+        let mut disc = ssx3_core::iso::Disc::open(&path).map_err(|e| format!("disc: {e}"))?;
+        let entry = disc
+            .find(WORLD)
+            .ok_or_else(|| format!("{WORLD} is not on the disc"))?;
+        Ok(Archive::Disc(disc, entry.sector))
+    }
+
+    fn read(&mut self, at: u64, size: usize) -> Result<Vec<u8>, String> {
+        use std::io::{Read, Seek, SeekFrom};
+        const SECTOR: u64 = ssx3_core::iso::SECTOR as u64;
+        match self {
+            Archive::File(f) => {
+                let mut out = vec![0; size];
+                f.seek(SeekFrom::Start(at))
+                    .and_then(|_| f.read_exact(&mut out))
+                    .map_err(|e| e.to_string())?;
+                Ok(out)
+            }
+            Archive::Disc(d, first) => {
+                let (skip, start) = ((at % SECTOR) as usize, (at / SECTOR) as u32);
+                let sectors = (skip + size).div_ceil(SECTOR as usize) as u32;
+                let data = d.read_vec(*first + start, sectors);
+                data.get(skip..skip + size)
+                    .map(<[u8]>::to_vec)
+                    .ok_or_else(|| "short read".into())
+            }
+        }
+    }
+
+    /// The archive's file whose path ends with `name`.
+    fn file(&mut self, name: &str) -> Result<Vec<u8>, String> {
+        let dir = self.read(0, DIRECTORY)?;
+        if !dir.starts_with(b"BIGF") {
+            return Err(format!("{WORLD} is no archive this reads"));
+        }
+        let (at, size) = find(&dir, name).ok_or_else(|| format!("{name} is not in {WORLD}"))?;
+        if size > LARGEST {
+            return Err(format!("{name}: {size} bytes"));
+        }
+        self.read(at as u64, size as usize)
+    }
+}
+
+/// Enough for the archive's five entries.
+const DIRECTORY: usize = 2048;
+/// Ten times what the two files take.
+const LARGEST: u32 = 32 << 20;
+
+/// Offset and size of the entry whose path ends with `name`.
+fn find(dir: &[u8], name: &str) -> Option<(u32, u32)> {
+    let be = |at: usize| Some(u32::from_be_bytes(dir.get(at..at + 4)?.try_into().ok()?));
+    let mut at = 16;
+    for _ in 0..be(8)? {
+        let text = dir.get(at + 8..)?;
+        let len = text.iter().position(|b| *b == 0)?;
+        let path = String::from_utf8_lossy(&text[..len]).to_ascii_lowercase();
+        if path.rsplit(['/', '\\']).next() == Some(name) {
+            return Some((be(at)?, be(at + 4)?));
+        }
+        at += 8 + len + 1;
+    }
+    None
+}
+
+/// The section of the instances in both files.
+const INSTANCES: u32 = 1;
+
+/// The kinds of the instances by id: `psm` has the names, `phm` the ids, in
+/// the same order. After 12 bytes (two magic words, the number of sections)
+/// each section is its type (low byte) and size, its count, then its data.
+fn parse(psm: &[u8], phm: &[u8]) -> Result<HashMap<Rid, String>, String> {
+    let section = |d: &[u8], which: u32| -> Option<(usize, Vec<u8>)> {
+        let word = |at: usize| Some(u32::from_le_bytes(d.get(at..at + 4)?.try_into().ok()?));
+        let mut at = 12;
+        for _ in 0..word(8)? {
+            let (head, count) = (word(at)?, word(at + 4)?);
+            let data = d.get(at + 8..at + 8 + (head >> 8) as usize)?;
+            if head & 0xff == which {
+                return Some((count as usize, data.to_vec()));
+            }
+            at += 8 + data.len();
+        }
+        None
+    };
+    let damaged = || String::from("the name files are not as expected");
+    let (count, names) = section(psm, INSTANCES).ok_or_else(damaged)?;
+    let (ids_count, ids) = section(phm, INSTANCES).ok_or_else(damaged)?;
+    let names: Vec<&[u8]> = names.split(|b| *b == 0).take(count).collect();
+    if count != ids_count || names.len() != count || ids.len() != 16 * count {
+        return Err(damaged());
+    }
+    Ok(ids
+        .chunks_exact(16)
+        .zip(names)
+        .map(|(id, name)| {
+            let rid = u32::from_le_bytes([id[8], id[9], id[10], id[11]]);
+            (rid, kind(&String::from_utf8_lossy(name)))
+        })
+        .collect())
+}
+
+// --- What is hidden now. ---
+
+/// The families hidden in this frame, one bit each; none outside Free Solo.
+static HIDDEN: AtomicU32 = AtomicU32::new(0);
+const SOLID_TOO: u32 = 1 << 30;
+/// Free Solo is being played: what is drawn is noted for the overlay.
+const PLAYING: u32 = 1 << 31;
+
+/// The picks of the player (`free_solo.hide_names`), as ids.
+static PICKED: Mutex<Picked> = Mutex::new(Picked {
+    names: Vec::new(),
+    ids: BTreeSet::new(),
+});
+
+struct Picked {
+    names: Vec<String>,
+    ids: BTreeSet<Rid>,
+}
+
+/// Where the camera is and looks.
+#[derive(Clone, Copy, Default)]
+pub struct Sight {
+    pub eye: [f32; 3],
+    pub forward: [f32; 3],
+}
+
+/// Set once a frame, before anything is drawn. `None`: not in Free Solo.
+pub fn frame(now: Option<(&SceneryFamilies, &[String], bool, Sight)>) {
+    let Some((families, picks, challenge, sight)) = now else {
+        HIDDEN.store(0, Ordering::Relaxed);
+        return;
+    };
+    let mut families = families.clone();
+    let mut mask = PLAYING;
+    for (i, f) in FAMILIES.iter().enumerate() {
+        if *(f.switch)(&mut families) && !(f.guides && challenge) {
+            mask |= 1 << i;
+        }
+    }
+    if families.solid_too {
+        mask |= SOLID_TOO;
+    }
+    HIDDEN.store(mask, Ordering::Relaxed);
+    if let Some(names) = names() {
+        let mut picked = lock(&PICKED);
+        if picked.names != picks {
+            picked.names = picks.to_vec();
+            picked.ids = names
+                .all
+                .iter()
+                .filter(|(rid, n)| **rid & 0xff != METRO_CITY && picks.contains(n))
+                .map(|(rid, _)| *rid)
+                .collect();
+        }
+    }
+    let mut seen = lock(&SEEN);
+    seen.last = std::mem::take(&mut seen.now);
+    seen.sight = sight;
+}
+
+/// Instance fields: its box, its sphere, its id and its collision shape.
+const SPHERE: u32 = 0x50;
+const ID: u32 = 0x78;
+const SHAPE: u32 = 0x88;
+
+/// Whether the instance with this id is hidden; `solid`: riders hit it.
+fn hidden(rid: Rid, solid: bool, mask: u32) -> bool {
+    if rid & 0xff == METRO_CITY {
+        return false;
+    }
+    // (A pick is something the player has looked at, solid or not.)
+    if lock(&PICKED).ids.contains(&rid) {
+        return true;
+    }
+    names()
+        .and_then(|n| n.families.get(&rid))
+        .is_some_and(|f| mask & 1 << f != 0 && (!solid || mask & SOLID_TOO != 0))
+}
+
+/// The drawer's decision, noted for the overlay.
+fn hides(c: &mut Cpu, instance: u32) -> bool {
+    let mask = HIDDEN.load(Ordering::Relaxed);
+    if mask == 0 || instance == 0 {
+        return false;
+    }
+    let rid = c.bus.read32(instance + ID);
+    let solid = c.bus.read32(instance + SHAPE) != 0;
+    let hidden = hidden(rid, solid, mask);
+    let sphere = [0, 4, 8, 12].map(|i| f32::from_bits(c.bus.read32(instance + SPHERE + i)));
+    lock(&SEEN).now.insert(
+        rid,
+        Seen {
+            sphere,
+            solid,
+            hidden,
+        },
+    );
+    hidden
+}
+
+static PREV_MODEL: Prev = Prev::new();
+static PREV_OBJECT: Prev = Prev::new();
+static PREV_FLAGS: Prev = Prev::new();
+static PREV_SPRITES: Prev = Prev::new();
+static PREV_CROWD: Prev = Prev::new();
+
+fn draw_model(c: &mut Cpu) {
+    let instance = c.g[A1][0] as u32;
+    if hides(c, instance) {
+        skip(c);
+    } else {
+        PREV_MODEL.call(c);
+    }
+}
+
+/// A scripted object: its model and the particles it throws (fireworks).
+fn object_render(c: &mut Cpu) {
+    let object = c.g[A0][0] as u32;
+    if HIDDEN.load(Ordering::Relaxed) != 0 {
+        let instance = node_instance(c, object);
+        if hides(c, instance) {
+            return skip(c);
+        }
+    }
+    PREV_OBJECT.call(c);
+}
+
+/// The cloths and the crowds are drawn by their own managers, all at once:
+/// here Metro City is where the rider is.
+fn whole(c: &mut Cpu, family: usize, prev: &Prev) {
+    if HIDDEN.load(Ordering::Relaxed) & 1 << family != 0 && !in_metro_city(c) {
+        skip(c);
+    } else {
+        prev.call(c);
+    }
+}
+
+fn flags_render(c: &mut Cpu) {
+    whole(c, FLAGS, &PREV_FLAGS);
+}
+
+fn crowd_sprites(c: &mut Cpu) {
+    whole(c, CROWD, &PREV_SPRITES);
+}
+
+fn crowd_models(c: &mut Cpu) {
+    whole(c, CROWD, &PREV_CROWD);
+}
+
+/// What is hidden has no sun shadow either.
+fn casts_nothing(m: &dyn Mem, instance: u32) -> bool {
+    let mask = HIDDEN.load(Ordering::Relaxed);
+    let word = |at: u32| (m.qword(at & !15) >> ((at & 12) * 8)) as u32;
+    mask != 0 && hidden(word(instance + ID), word(instance + SHAPE) != 0, mask)
+}
+
+// --- The overlay's list. ---
+
+struct Seen {
+    sphere: [f32; 4],
+    solid: bool,
+    hidden: bool,
+}
+
+struct Drawn {
+    now: BTreeMap<Rid, Seen>,
+    last: BTreeMap<Rid, Seen>,
+    sight: Sight,
+}
+
+static SEEN: Mutex<Drawn> = Mutex::new(Drawn {
+    now: BTreeMap::new(),
+    last: BTreeMap::new(),
+    sight: Sight {
+        eye: [0.0; 3],
+        forward: [0.0; 3],
+    },
+});
+
+/// One kind of thing in front of the camera.
+#[derive(Clone, Debug, PartialEq)]
+pub struct InView {
+    pub name: String,
+    pub metres: u32,
+    pub solid: bool,
+    pub hidden: bool,
+}
+
+const LISTED: usize = 14;
+
+/// How far from the centre of the picture an object is (0: on it), and how
+/// far from the eye. `None`: behind.
+fn aim(sight: &Sight, s: [f32; 4]) -> Option<(f32, f32)> {
+    let to: [f32; 3] = std::array::from_fn(|i| s[i] - sight.eye[i]);
+    let along: f32 = (0..3).map(|i| to[i] * sight.forward[i]).sum();
+    let far = to.iter().map(|v| v * v).sum::<f32>();
+    let aside = (far - along * along).max(0.0).sqrt();
+    (along > 0.0).then(|| ((aside / along).atan(), far.sqrt()))
+}
+
+fn in_view(seen: &BTreeMap<Rid, Seen>, sight: &Sight, names: &Names) -> Vec<InView> {
+    let mut list: Vec<(f32, InView)> = seen
+        .iter()
+        .filter_map(|(rid, s)| {
+            let (angle, far) = aim(sight, s.sphere)?;
+            let view = InView {
+                name: names.all.get(rid)?.clone(),
+                metres: (far / 100.0) as u32,
+                solid: s.solid,
+                hidden: s.hidden,
+            };
+            Some((angle, view))
+        })
+        .collect();
+    list.sort_by(|a, b| a.0.total_cmp(&b.0));
+    let mut shown = BTreeSet::new();
+    list.retain(|(_, v)| shown.insert(v.name.clone()));
+    list.truncate(LISTED);
+    list.into_iter().map(|(_, v)| v).collect()
+}
+
+/// The solid things of the hidden families near here, still drawn.
+fn kept_solid(seen: &BTreeMap<Rid, Seen>, names: &Names) -> BTreeSet<String> {
+    seen.iter()
+        .filter(|(rid, s)| s.solid && !s.hidden && names.families.contains_key(rid))
+        .filter_map(|(rid, _)| names.all.get(rid).cloned())
+        .collect()
+}
+
+pub fn ui(ui: &mut egui::Ui, families: &mut SceneryFamilies, picks: &mut Vec<String>) {
+    ui.strong("Décor retiré");
+    egui::Grid::new("families").num_columns(2).show(ui, |ui| {
+        for (i, f) in FAMILIES.iter().enumerate() {
+            ui.checkbox((f.switch)(families), f.label);
+            if i % 2 == 1 {
+                ui.end_row();
+            }
+        }
+    });
+    ui.checkbox(
+        &mut families.solid_too,
+        "Retirer aussi ce qui est solide (laisse des obstacles invisibles)",
+    );
+    let names = match NAMES.get() {
+        None => {
+            ui.weak("Lecture des noms du décor sur le disque...");
+            return;
+        }
+        Some(Err(e)) => {
+            ui.weak(format!("Noms du décor illisibles : {e}"));
+            return;
+        }
+        Some(Ok(n)) => n,
+    };
+    let seen = lock(&SEEN);
+    let kept = kept_solid(&seen.last, names);
+    if !kept.is_empty() {
+        let list: Vec<&str> = kept.iter().take(6).map(String::as_str).collect();
+        ui.weak(format!(
+            "Solides, laissés visibles ici : {}",
+            list.join(", ")
+        ));
+    }
+    ui.collapsing("Décor au centre de l'image", |ui| {
+        for v in in_view(&seen.last, &seen.sight, names) {
+            let mut on = picks.contains(&v.name);
+            let solid = if v.solid { ", solide" } else { "" };
+            let gone = if v.hidden { ", retiré" } else { "" };
+            let text = format!("{} ({} m{solid}{gone})", v.name, v.metres);
+            if ui.checkbox(&mut on, text).changed() {
+                picks.retain(|n| *n != v.name);
+                if on {
+                    picks.push(v.name);
+                }
+            }
+        }
+        ui.weak("Cocher retire tous les objets de cette sorte, sauf à Metro City.");
+    });
+    if !picks.is_empty() && ui.button("Remettre les objets cochés").clicked() {
+        picks.clear();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use ssx3_engine::ssx3_plugin::reg::{RA, V0};
+    use ssx3_game_base::difftest::{DATA, RA as BACK, fresh};
+
+    #[test]
+    fn a_kind_is_the_name_without_its_place() {
+        for (name, want) in [
+            ("mdl_ARA1_neontube_12", "neontube"),
+            ("mdl_A_CRA3_searchlight_a_3_1", "searchlight_a"),
+            ("mdl_DBC2_B_racegatebottoma_1", "racegatebottoma"),
+            ("top_ERA5_LogA_04", "loga"),
+            ("IP_obj_7_mdl_ABC1_EZseqPop_2", "ezseqpop"),
+            ("flg_ARA1_flaga_9", "flg_flaga"),
+            ("12_3", "12_3"),
+        ] {
+            assert_eq!(kind(name), want);
+        }
+    }
+
+    #[test]
+    fn families_take_the_show_and_leave_what_guides_or_lights() {
+        let label = |name: &str| family(&kind(name)).map(|f| FAMILIES[f].label);
+        assert_eq!(FAMILIES[FLAGS].label, "Drapeaux et fanions");
+        assert!(FAMILIES[CROWD].label.starts_with("Public"));
+        for (name, want) in [
+            ("mdl_ARA1_neon_eb_3", Some("Néons")),
+            (
+                "mdl_ARA1_towerflash_1",
+                Some("Projecteurs, lasers et flashs"),
+            ),
+            ("mdl_ARA1_loga_1", Some("Enseignes et écrans")),
+            ("mdl_ARA1_logabin_1", None),
+            ("flg_ARA1_racegatetopa", Some("Arches et portes")),
+            ("mdl_EBC3_challenge2_gate_1", Some("Arches et portes")),
+            ("flg_ARA1_streamera_4", Some("Drapeaux et fanions")),
+            ("mdl_ARA1_Stlamps_1", None),
+            ("mdl_ARA1_neontube_collision_1", None),
+            ("mdl_ARA1_rail_3", None),
+            ("mdl_ARA1_lodge_1", None),
+        ] {
+            assert_eq!(label(name), want, "{name}");
+        }
+    }
+
+    fn file(kinds: &[(u32, u32, Vec<u8>)]) -> Vec<u8> {
+        let mut f = vec![0; 8];
+        f.extend((kinds.len() as u32).to_le_bytes());
+        for (kind, count, data) in kinds {
+            f.extend(((data.len() as u32) << 8 | kind).to_le_bytes());
+            f.extend(count.to_le_bytes());
+            f.extend(data);
+        }
+        f
+    }
+
+    fn id(rid: u32) -> Vec<u8> {
+        [7, 8, rid, 9]
+            .iter()
+            .flat_map(|w: &u32| w.to_le_bytes())
+            .collect()
+    }
+
+    #[test]
+    fn names_are_read_by_id_from_the_instances_only() {
+        let psm = file(&[
+            (0, 1, b"patch\0".to_vec()),
+            (1, 2, b"mdl_ARA1_neontube_1\0mdl_BRA2_neontube_1\0".to_vec()),
+        ]);
+        let phm = file(&[(0, 1, id(0x108)), (1, 2, [id(0x7708), id(0x7710)].concat())]);
+        let all = parse(&psm, &phm).unwrap();
+        assert_eq!(all[&0x7708], "neontube");
+        let names = Names::new(all);
+        assert!(names.families.contains_key(&0x7708));
+        assert!(!names.families.contains_key(&0x7710), "Metro City");
+        assert!(parse(&psm, &phm[..phm.len() - 4]).is_err());
+        assert!(parse(&[], &[]).is_err());
+    }
+
+    #[test]
+    fn an_archive_entry_is_found_by_its_file_name() {
+        let mut dir = b"BIGF\0\0\0\0\0\0\0\x02\0\0\0\0".to_vec();
+        for (at, size, name) in [
+            (64u32, 5u32, "data/worlds/bam.phm"),
+            (80, 6, "data/worlds/BAM.psm"),
+        ] {
+            dir.extend(at.to_be_bytes());
+            dir.extend(size.to_be_bytes());
+            dir.extend(name.bytes().chain([0]));
+        }
+        assert_eq!(find(&dir, "bam.psm"), Some((80, 6)));
+        assert_eq!(find(&dir, "other"), None);
+    }
+
+    fn ran(c: &mut Cpu) {
+        c.g[V0][0] = 1;
+        c.pc = c.g[RA][0] as u32;
+    }
+
+    /// Whether an instance is drawn.
+    fn drawn(rid: Rid, solid: bool) -> bool {
+        let instance = DATA + 0x1000;
+        let mut c = fresh();
+        c.bus.write32(instance + ID, rid);
+        c.bus.write32(instance + SHAPE, solid as u32 * DATA);
+        c.g[A1][0] = instance as u64;
+        c.g[RA][0] = BACK as u64;
+        c.g[V0][0] = 0;
+        draw_model(&mut c);
+        assert_eq!(c.pc, BACK);
+        c.g[V0][0] == 1
+    }
+
+    /// (One test: the frame's state is the process's.)
+    #[test]
+    fn scenery_goes_and_comes_back() {
+        PREV_MODEL.set_for_host(ran);
+        let named = [
+            (0x108, "neontube"),
+            (0x110, "neontube"),
+            (0x208, "checkpoint_a"),
+            (0x308, "hut"),
+            (0x310, "hut"),
+        ];
+        let all = named.map(|(rid, n)| (rid, n.to_string())).into();
+        assert!(NAMES.set(Ok(Names::new(all))).is_ok());
+        let on = SceneryFamilies::default();
+        let play = |f: &SceneryFamilies, picks: &[String], challenge: bool| {
+            frame(Some((f, picks, challenge, Sight::default())));
+        };
+        play(&on, &[], false);
+        assert!(!drawn(0x108, false));
+        assert!(drawn(0x108, true), "solid: stays in sight");
+        assert!(drawn(0x110, false), "Metro City");
+        assert!(!drawn(0x208, false));
+        assert!(drawn(0x308, false));
+        assert!(drawn(0x180, false), "made by the game: no name");
+        play(&on, &[], true);
+        assert!(!drawn(0x108, false));
+        assert!(drawn(0x208, false), "a challenge keeps its gates");
+        let solid = SceneryFamilies {
+            solid_too: true,
+            neons: true,
+            arches: false,
+            ..on.clone()
+        };
+        play(&solid, &["hut".into()], false);
+        assert!(!drawn(0x108, true));
+        assert!(drawn(0x208, false), "switched off");
+        assert!(!drawn(0x308, true), "picked by the player");
+        assert!(drawn(0x310, true), "Metro City");
+        frame(None);
+        assert!(drawn(0x108, false) && drawn(0x308, false));
+    }
+
+    #[test]
+    fn the_list_starts_at_the_centre_of_the_picture() {
+        let all = [(1, "far".into()), (2, "aside".into()), (3, "behind".into())].into();
+        let names = Names::new(all);
+        let seen = |x: f32, y: f32| Seen {
+            sphere: [x, y, 0.0, 1.0],
+            solid: false,
+            hidden: false,
+        };
+        let near = [
+            (1, seen(5000.0, 0.0)),
+            (2, seen(1000.0, 1000.0)),
+            (3, seen(-100.0, 0.0)),
+        ];
+        let sight = Sight {
+            eye: [0.0; 3],
+            forward: [1.0, 0.0, 0.0],
+        };
+        let list = in_view(&near.into(), &sight, &names);
+        let list: Vec<_> = list.iter().map(|v| (v.name.as_str(), v.metres)).collect();
+        assert_eq!(list, [("far", 50), ("aside", 14)]);
+    }
+}

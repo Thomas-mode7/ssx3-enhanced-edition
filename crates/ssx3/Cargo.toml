@@ -52,6 +52,7 @@ ssx3-game = { path = "../ssx3-game", default-features = false, features = ["pack
 ssx3-game-animation = { path = "../ssx3-game-animation", default-features = false }
 ssx3-game-base = { path = "../ssx3-game-base" }
 ssx3-audio = { path = "../ssx3-audio" }
+ssx3-render = { path = "../ssx3-render" }
 wgpu = "31.0.0"
 winit = "0.30.13"
 

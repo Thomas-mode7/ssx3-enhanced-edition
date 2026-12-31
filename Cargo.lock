@@ -2433,6 +2433,7 @@ dependencies = [
  "ssx3-game-base",
  "ssx3-gfx",
  "ssx3-ps2",
+ "ssx3-render",
  "wgpu",
  "windows-sys 0.101.0",
  "winit",
