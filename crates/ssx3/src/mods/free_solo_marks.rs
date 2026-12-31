@@ -64,11 +64,21 @@ const SHINES: u32 = 0x60_0000;
 /// The shine of the paint, but on some tracks of ice too.
 const PAINT: u16 = 62;
 
-/// Where this shine was seen in game to be paint, by section: Snow Jam,
-/// Ruthless Ridge and Gravitude. On Intimidator it is also ice, and nothing
-/// known tells them apart: a mark left is better than ice gone.
-fn known(section: u8) -> bool {
-    matches!(section, 3 | 8 | 9 | 21 | 24 | 25 | 39 | 45 | 46)
+/// Where this shine was seen in game to be paint, by section and picture.
+/// Elsewhere it is also ice, or was not looked at, and nothing in the patch
+/// tells them apart: a mark left is better than ice gone.
+fn known(section: u8, texture: u16) -> bool {
+    match section {
+        // Snow Jam, Ruthless Ridge and Gravitude: all of it.
+        3 | 8 | 9 | 21 | 24 | 25 | 39 | 45 | 46 => true,
+        // Crow's Nest.
+        5 => matches!(texture, 90 | 91 | 108 | 109 | 113 | 114),
+        // Style Mile.
+        35 => texture == 572,
+        // Kick Doubt.
+        48 => texture == 778,
+        _ => false,
+    }
 }
 const NO_SHINE: u16 = 0xffff;
 
@@ -231,7 +241,7 @@ fn borrow(
     }
     let mut looks = HashMap::new();
     for mark in seen {
-        if !known(mark.key.1 as u8) || !is_mark(&mark.look, &state.pictures) {
+        if !known(mark.key.1 as u8, mark.look.texture) || !is_mark(&mark.look, &state.pictures) {
             continue;
         }
         let had = state.snow.get(&mark.key).copied();
@@ -481,5 +491,8 @@ mod tests {
             }
             assert_eq!(run(c, true), (looks.to_vec(), vec![false; 5]));
         }
+        assert!(known(35, 572) && !known(35, 541), "paint, then ice");
+        assert!(known(48, 778) && !known(48, 235));
+        assert!(!known(32, 572), "a number is its section's");
     }
 }
