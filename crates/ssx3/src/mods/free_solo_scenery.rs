@@ -74,7 +74,6 @@ pub const FAMILIES: [Family; 8] = [
             "neontube*",
             "neon_eb*",
             "neon_sb*",
-            "glass_tube*",
             "neontubeend*",
             "neon_tube_ssb*",
         ],
@@ -191,8 +190,10 @@ pub const FAMILIES: [Family; 8] = [
     },
 ];
 
-/// Never hidden by a family: what lights the way, and what is not scenery.
+/// Never hidden by a family: what lights the way, what is not scenery, and
+/// the glass tubes, which may be ridden.
 const KEPT: &[&str] = &[
+    "glass_tube*",
     "gameplay_light_fixtures*",
     "stlamps*",
     "roadflare*",
@@ -828,6 +829,7 @@ mod tests {
             ("mdl_ARA1_Stlamps_1", None),
             ("mdl_ARA1_neontube_collision_1", None),
             ("mdl_ARA1_rail_3", None),
+            ("mdl_DRA4_glass_tube_neonrim_1", None),
             ("mdl_ARA1_lodge_1", None),
         ] {
             assert_eq!(label(name), want, "{name}");

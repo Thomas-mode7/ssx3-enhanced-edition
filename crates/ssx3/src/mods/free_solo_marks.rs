@@ -12,17 +12,24 @@ use ssx3_engine::ssx3_plugin::reg::{A0, GP};
 use ssx3_engine::ssx3_plugin::{Cpu, HookError, Hooks, Prev};
 
 use super::free_solo::lock;
-use super::free_solo_scenery::{marks_hidden, metro_city};
+use super::free_solo_scenery::marks_hidden;
 use super::{HookPoint, at};
 
 const END_PASS: u32 = 0x0038_b370;
 
-pub const POINT: HookPoint = at(END_PASS, "PS2BezierMan_v18");
+const UPDATE_VIEW: u32 = 0x002e_d490;
+
+pub const POINTS: [HookPoint; 2] = [
+    at(END_PASS, "PS2BezierMan_v18"),
+    at(UPDATE_VIEW, "WorldPainter_UpdateView"),
+];
 
 static PREV: Prev = Prev::new();
+static PREV_COLOURS: Prev = Prev::new();
 
 pub fn install(h: &mut Hooks<'_>) -> Result<(), HookError> {
-    h.chain(END_PASS, end_pass, &PREV)
+    h.chain(END_PASS, end_pass, &PREV)?;
+    h.chain(UPDATE_VIEW, update_view, &PREV_COLOURS)
 }
 
 // The manager's queues: (count, entry size); the entries follow the count.
@@ -54,8 +61,15 @@ const SHINE: u32 = 0x1a4;
 const SLOTS: u32 = 0x1a6;
 
 const SHINES: u32 = 0x60_0000;
-/// The shine of the paint. The ice has others.
+/// The shine of the paint, but on some tracks of ice too.
 const PAINT: u16 = 62;
+
+/// Where this shine was seen in game to be paint, by section: Snow Jam,
+/// Ruthless Ridge and Gravitude. On Intimidator it is also ice, and nothing
+/// known tells them apart: a mark left is better than ice gone.
+fn known(section: u8) -> bool {
+    matches!(section, 3 | 8 | 9 | 21 | 24 | 25 | 39 | 45 | 46)
+}
 const NO_SHINE: u16 = 0xffff;
 
 const GP_GRAPHICS: u32 = 0x2a90;
@@ -134,6 +148,8 @@ struct State {
     /// The pictures seen shining, and when: some of the marks do not shine.
     pictures: HashMap<u16, u32>,
     frame: u32,
+    /// The marks drawn lately, as what, and when.
+    worn: HashMap<Key, (Look, u32)>,
     /// Frames since the marks came back.
     off: u32,
 }
@@ -145,6 +161,8 @@ static STATE: Mutex<Option<State>> = Mutex::new(None);
 const REMEMBERED: u32 = 600;
 /// More frames than an unused tessellation stays in the cache.
 const CACHED: u32 = 8;
+/// How long a mark out of sight still colours the rider's trail as snow.
+const WORN: u32 = 120;
 
 fn queued(c: &mut Cpu, manager: u32) -> Vec<Seen> {
     let mut seen: Vec<Seen> = Vec::new();
@@ -186,12 +204,10 @@ fn nearest<'a>(mark: &Seen, seen: &'a [Seen]) -> Option<&'a Seen> {
         let d = |i: usize| s.centre[i] - mark.centre[i];
         (0..3).map(|i| d(i) * d(i)).sum()
     };
-    seen.iter()
-        .filter(|s| s.look.plain() && !metro_city(s.key.1))
-        .min_by(|a, b| {
-            let other = |s: &Seen| (s.surface != mark.surface, s.key.1 as u8 != mark.key.1 as u8);
-            (other(a).cmp(&other(b))).then(far(a).total_cmp(&far(b)))
-        })
+    seen.iter().filter(|s| s.look.plain()).min_by(|a, b| {
+        let other = |s: &Seen| (s.surface != mark.surface, s.key.1 as u8 != mark.key.1 as u8);
+        (other(a).cmp(&other(b))).then(far(a).total_cmp(&far(b)))
+    })
 }
 
 /// What each mark in sight is drawn like. `now_at`: how a patch looks, in
@@ -215,7 +231,7 @@ fn borrow(
     }
     let mut looks = HashMap::new();
     for mark in seen {
-        if metro_city(mark.key.1) || !is_mark(&mark.look, &state.pictures) {
+        if !known(mark.key.1 as u8) || !is_mark(&mark.look, &state.pictures) {
             continue;
         }
         let had = state.snow.get(&mark.key).copied();
@@ -276,6 +292,7 @@ fn draw(c: &mut Cpu, on: bool) {
         borrowed: HashMap::new(),
         pictures: HashMap::new(),
         frame: 0,
+        worn: HashMap::new(),
         off: 0,
     });
     let looks = if on {
@@ -301,6 +318,15 @@ fn draw(c: &mut Cpu, on: bool) {
         known.borrowed.clear();
         known.snow.clear();
     }
+    let now = known.frame;
+    if on {
+        known
+            .worn
+            .extend(looks.iter().map(|(k, l)| (*k, (*l, now))));
+        known.worn.retain(|_, (_, at)| now.wrapping_sub(*at) < WORN);
+    } else {
+        known.worn.clear();
+    }
     if known.off > CACHED {
         *state = None;
     }
@@ -311,6 +337,27 @@ fn draw(c: &mut Cpu, on: bool) {
     PREV.call(c);
     for s in seen.iter().filter(|s| looks.contains_key(&s.key)) {
         s.look.write(c, s.key.0);
+    }
+}
+
+/// The colours of a rider's trail, spray and sparks come from the texture of
+/// the patch under the board (`WorldPainter_SampleSurfaceColours` 0x2edb20):
+/// it has to be the snow there as well.
+fn update_view(c: &mut Cpu) {
+    let worn: Vec<(Key, Look)> = match &*lock(&STATE) {
+        Some(state) => state.worn.iter().map(|(k, (l, _))| (*k, *l)).collect(),
+        None => Vec::new(),
+    };
+    let mut own: Vec<(u32, Look)> = Vec::new();
+    for ((patch, id), look) in worn {
+        if c.bus.read32(patch + ID) == id {
+            own.push((patch, Look::read(c, patch)));
+            look.write(c, patch);
+        }
+    }
+    PREV_COLOURS.call(c);
+    for (patch, look) in own {
+        look.write(c, patch);
     }
 }
 
@@ -354,6 +401,7 @@ mod tests {
     #[test]
     fn a_mark_is_drawn_as_the_snow_next_to_it() {
         PREV.set_for_host(game);
+        PREV_COLOURS.set_for_host(game);
         let snow = look(12, NO_SHINE, 8.0);
         let looks = [
             look(235, PAINT, 1.0),
@@ -406,16 +454,32 @@ mod tests {
         let clean = vec![snow, snow, looks[2], looks[2], looks[4]];
         let marks = vec![true, false, false, true, false];
         assert_eq!(run(c, true), (clean.clone(), marks.clone()));
-        assert_eq!(run(c, true), (clean, vec![false; 5]), "stays as it is");
+        assert_eq!(
+            run(c, true),
+            (clean.clone(), vec![false; 5]),
+            "stays as it is"
+        );
+        let trail = |c: &mut Cpu| {
+            c.g[RA][0] = BACK as u64;
+            update_view(c);
+            for (i, look) in (0..).zip(&looks) {
+                assert_eq!(Look::read(c, patch(i)), *look, "put back");
+            }
+            lock(&DRAWN).clone()
+        };
+        assert_eq!(trail(c), clean, "the trail is the snow's");
         assert_eq!(run(c, false), (looks.to_vec(), marks), "comes back");
+        assert_eq!(trail(c), looks.to_vec());
         for _ in 0..CACHED {
             run(c, false);
         }
         assert!(lock(&STATE).is_none());
-        // Metro City keeps its marks.
-        for i in 0..5 {
-            c.bus.write32(patch(i) + ID, i << 8 | 16);
+        // Metro City keeps its marks, Intimidator its ice.
+        for section in [16, 28] {
+            for i in 0..5 {
+                c.bus.write32(patch(i) + ID, i << 8 | section);
+            }
+            assert_eq!(run(c, true), (looks.to_vec(), vec![false; 5]));
         }
-        assert_eq!(run(c, true), (looks.to_vec(), vec![false; 5]));
     }
 }

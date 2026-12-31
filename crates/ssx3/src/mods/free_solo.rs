@@ -24,15 +24,18 @@ use super::{HookPoint, Module, Status, at};
 
 const COMPUTE_VIEW: u32 = 0x0015_e668;
 const HUD_RENDER: u32 = 0x001e_c3f8;
+const HUD_SONG: u32 = 0x0022_04a0;
 const DJ_SPEECH_ON: u32 = 0x0029_f0d8;
 const ARCADE_SPEECH_ON: u32 = 0x0029_f160;
 const ADD_HALOS: u32 = 0x002e_2ff8;
 
-const POINTS: [HookPoint; 12] = {
+const POINTS: [HookPoint; 14] = {
     let [a, b, c, d, e, f] = scenery::POINTS;
+    let [m, n] = marks::POINTS;
     [
         at(COMPUTE_VIEW, "GameCamera_ComputeView"),
         at(HUD_RENDER, "cOVStateHUD1P_Render"),
+        at(HUD_SONG, "HUD_DrawFadingText"),
         at(DJ_SPEECH_ON, "SSXAudioSystem_IsDJSpeechOn"),
         at(ARCADE_SPEECH_ON, "SSXAudioSystem_IsArcadeSpeechOn"),
         at(ADD_HALOS, "LensFX_AddSources"),
@@ -42,7 +45,8 @@ const POINTS: [HookPoint; 12] = {
         d,
         e,
         f,
-        marks::POINT,
+        m,
+        n,
     ]
 };
 
@@ -58,6 +62,7 @@ pub const MODULE: Module = Module {
 fn install(h: &mut Hooks<'_>) -> Result<(), HookError> {
     h.chain(COMPUTE_VIEW, compute_view, &PREV_VIEW)?;
     h.chain(HUD_RENDER, hud_render, &PREV_HUD)?;
+    h.chain(HUD_SONG, hud_song, &PREV_SONG)?;
     h.chain(DJ_SPEECH_ON, dj_speech_on, &PREV_DJ)?;
     h.chain(ARCADE_SPEECH_ON, arcade_speech_on, &PREV_ARCADE)?;
     h.chain(ADD_HALOS, add_halos, &PREV_HALOS)?;
@@ -87,11 +92,12 @@ fn page(ui: &mut egui::Ui, c: &mut ModsConfig) {
 // --- When it applies. ---
 
 /// The race about to run or running: its track, its mode (4: free ride) and
-/// what the mode is played for (0: alone, no challenge).
+/// its path (0: career, 1: single event, 2: several players).
 const RACE_TRACK: u32 = 0x0053_5c08;
 const RACE_MODE: u32 = 0x0053_5c10;
-const RACE_KIND: u32 = 0x0053_5c11;
+const RACE_PATH: u32 = 0x0053_5c11;
 const FREE_RIDE: u8 = 4;
+const SEVERAL_PLAYERS: u8 = 2;
 
 /// The player's settings, `None` with the mods off.
 #[cfg(not(test))]
@@ -106,7 +112,7 @@ use tests::chosen;
 /// The settings while Free Solo is on and a free ride is being played.
 fn settings(c: &mut Cpu) -> Option<FreeSolo> {
     let on = chosen().filter(|f| f.enabled)?;
-    (c.bus.read8(RACE_MODE) == FREE_RIDE && c.bus.read8(RACE_KIND) == 0).then_some(on)
+    (c.bus.read8(RACE_MODE) == FREE_RIDE && c.bus.read8(RACE_PATH) != SEVERAL_PLAYERS).then_some(on)
 }
 
 /// Whether Free Solo is being played, for the other modules (its music).
@@ -192,6 +198,7 @@ fn add_halos(c: &mut Cpu) {
 // --- The HUD. ---
 
 static PREV_HUD: Prev = Prev::new();
+static PREV_SONG: Prev = Prev::new();
 
 /// The game's options word: its two top bits at 2 hide the race HUD.
 const OPTIONS: u32 = 0x0053_5610;
@@ -227,9 +234,23 @@ fn hud_render(c: &mut Cpu) {
     // The player's own option is back before anything can save it.
     let own = c.bus.read32(OPTIONS);
     c.bus.write32(OPTIONS, own & !HUD_BITS | HUD_HIDDEN);
+    HUD_IS_HIDDEN.store(true, Ordering::Relaxed);
     PREV_HUD.call(c);
+    HUD_IS_HIDDEN.store(false, Ordering::Relaxed);
     let now = c.bus.read32(OPTIONS);
     c.bus.write32(OPTIONS, now & !HUD_BITS | own & HUD_BITS);
+}
+
+/// The minimal HUD is being drawn.
+static HUD_IS_HIDDEN: AtomicBool = AtomicBool::new(false);
+
+/// The song's title (the "EA Radio Big" box), which the game's option leaves.
+fn hud_song(c: &mut Cpu) {
+    if HUD_IS_HIDDEN.load(Ordering::Relaxed) {
+        skip(c);
+    } else {
+        PREV_SONG.call(c);
+    }
 }
 
 // --- L3. ---
@@ -616,7 +637,7 @@ mod tests {
         c.bus.write32(GAME_GP - GP_APP, 0);
         c.bus.write32(GAME_GP + 0xce8, 0);
         c.bus.write8(RACE_MODE, mode);
-        c.bus.write8(RACE_KIND, 0);
+        c.bus.write8(RACE_PATH, 0);
         c.bus.write32(RACE_TRACK, track);
         c.bus
             .write32(TRACKS + 100 * 5 + 0x34, u32::from_le_bytes(METRO_CITY));
@@ -640,6 +661,12 @@ mod tests {
 
     /// Stands for the HUD: returns whether its option hides it.
     fn hidden(c: &mut Cpu) {
+        let back = c.g[RA][0];
+        c.g[V0][0] = 0;
+        hud_song(c);
+        let song = c.g[V0][0] == 1;
+        c.g[RA][0] = back;
+        assert_eq!(song, c.bus.read32(OPTIONS) & HUD_BITS != HUD_HIDDEN);
         c.g[V0][0] = (c.bus.read32(OPTIONS) & HUD_BITS == HUD_HIDDEN) as u64;
         c.pc = c.g[RA][0] as u32;
     }
@@ -665,8 +692,18 @@ mod tests {
     }
 
     #[test]
+    fn a_free_ride_counts_alone_in_a_career_or_not() {
+        for (path, want) in [(0, true), (1, true), (2, false)] {
+            let mut c = machine(true, FREE_RIDE, 6);
+            c.bus.write8(RACE_PATH, path);
+            assert_eq!(playing(&mut c), want);
+        }
+    }
+
+    #[test]
     fn the_hud_hides_and_the_players_option_is_put_back() {
         PREV_HUD.set_for_host(hidden);
+        PREV_SONG.set_for_host(ran);
         for (mode, want) in [(FREE_RIDE, 1), (0, 0)] {
             let mut c = machine(true, mode, 6);
             c.bus.write32(OPTIONS, 0x4000_1234);
