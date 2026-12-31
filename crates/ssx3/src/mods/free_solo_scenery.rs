@@ -59,6 +59,8 @@ pub struct Family {
     names: &'static [&'static str],
 }
 
+/// The first ones, up to this one, are only for show.
+const SIGNS: usize = 2;
 const FLAGS: usize = 5;
 const CROWD: usize = 6;
 
@@ -432,6 +434,7 @@ fn parse(psm: &[u8], phm: &[u8]) -> Result<HashMap<Rid, String>, String> {
 /// The families hidden in this frame, one bit each; none outside Free Solo.
 static HIDDEN: AtomicU32 = AtomicU32::new(0);
 const SOLID_TOO: u32 = 1 << 30;
+const SOLID_SHOW: u32 = 1 << 29;
 /// Free Solo is being played: what is drawn is noted for the overlay.
 const PLAYING: u32 = 1 << 31;
 
@@ -469,6 +472,9 @@ pub fn frame(now: Option<(&SceneryFamilies, &[String], bool, Sight)>) {
     if families.solid_too {
         mask |= SOLID_TOO;
     }
+    if families.solid_show {
+        mask |= SOLID_SHOW;
+    }
     HIDDEN.store(mask, Ordering::Relaxed);
     if let Some(names) = names() {
         let mut picked = lock(&PICKED);
@@ -493,6 +499,14 @@ const ID: u32 = 0x78;
 const SHAPE: u32 = 0x88;
 const FLAGS_WORD: u32 = 8;
 const MODEL_SHOWN: u32 = 4;
+/// Hit by riders where it stands, or through its scripted object: without one
+/// of them `Cell_CollideObject` 0x335b90 leaves the instance alone. (Every
+/// instance has a shape.)
+const COLLIDES: u32 = 0x20 | 0x40;
+
+fn is_solid(shape: u32, flags: u32) -> bool {
+    shape != 0 && flags & COLLIDES != 0
+}
 
 // A `MultiParticle`: how many instances, and the list of their ids.
 const EFFECT_COUNT: u32 = 4;
@@ -507,9 +521,14 @@ fn hidden(rid: Rid, solid: bool, mask: u32) -> bool {
     if lock(&PICKED).ids.contains(&rid) {
         return true;
     }
-    names()
-        .and_then(|n| n.families.get(&rid))
-        .is_some_and(|f| mask & 1 << f != 0 && (!solid || mask & SOLID_TOO != 0))
+    names().and_then(|n| n.families.get(&rid)).is_some_and(|f| {
+        let although_solid = if usize::from(*f) <= SIGNS {
+            SOLID_SHOW | SOLID_TOO
+        } else {
+            SOLID_TOO
+        };
+        mask & 1 << f != 0 && (!solid || mask & although_solid != 0)
+    })
 }
 
 /// The drawer's decision, noted for the overlay. `shown`: the game draws a
@@ -520,7 +539,8 @@ fn hides(c: &mut Cpu, instance: u32, shown: bool) -> bool {
         return false;
     }
     let rid = c.bus.read32(instance + ID);
-    let solid = c.bus.read32(instance + SHAPE) != 0 && shown;
+    let word = |c: &mut Cpu, at: u32| c.bus.read32(instance + at);
+    let solid = shown && is_solid(word(c, SHAPE), word(c, FLAGS_WORD));
     let hidden = hidden(rid, solid, mask);
     let sphere = [0, 4, 8, 12].map(|i| f32::from_bits(c.bus.read32(instance + SPHERE + i)));
     lock(&SEEN).now.insert(
@@ -628,7 +648,8 @@ fn crowd_models(c: &mut Cpu) {
 fn casts_nothing(m: &dyn Mem, instance: u32) -> bool {
     let mask = HIDDEN.load(Ordering::Relaxed);
     let word = |at: u32| (m.qword(at & !15) >> ((at & 12) * 8)) as u32;
-    mask != 0 && hidden(word(instance + ID), word(instance + SHAPE) != 0, mask)
+    let solid = is_solid(word(instance + SHAPE), word(instance + FLAGS_WORD));
+    mask != 0 && hidden(word(instance + ID), solid, mask)
 }
 
 // --- The overlay's list. ---
@@ -696,10 +717,10 @@ fn in_view(seen: &BTreeMap<Rid, Seen>, sight: &Sight, names: &Names) -> Vec<InVi
     list.into_iter().map(|(_, v)| v).collect()
 }
 
-/// The solid things of the hidden families near here, still drawn.
-fn kept_solid(seen: &BTreeMap<Rid, Seen>, names: &Names) -> BTreeSet<String> {
+/// The solid things of the families near here, hidden or still drawn.
+fn solid_ones(seen: &BTreeMap<Rid, Seen>, names: &Names, hidden: bool) -> BTreeSet<String> {
     seen.iter()
-        .filter(|(rid, s)| s.solid && !s.hidden && names.families.contains_key(rid))
+        .filter(|(rid, s)| s.solid && s.hidden == hidden && names.families.contains_key(rid))
         .filter_map(|(rid, _)| names.all.get(rid).cloned())
         .collect()
 }
@@ -714,10 +735,12 @@ pub fn ui(ui: &mut egui::Ui, families: &mut SceneryFamilies, picks: &mut Vec<Str
             }
         }
     });
+    ui.label("Ce qui est solide laisse un obstacle invisible :");
     ui.checkbox(
-        &mut families.solid_too,
-        "Retirer aussi ce qui est solide (laisse des obstacles invisibles)",
+        &mut families.solid_show,
+        "Retirer quand même néons, projecteurs et enseignes",
     );
+    ui.checkbox(&mut families.solid_too, "Retirer quand même tout le reste");
     let names = match NAMES.get() {
         None => {
             ui.weak("Lecture des noms du décor sur le disque...");
@@ -730,13 +753,12 @@ pub fn ui(ui: &mut egui::Ui, families: &mut SceneryFamilies, picks: &mut Vec<Str
         Some(Ok(n)) => n,
     };
     let seen = lock(&SEEN);
-    let kept = kept_solid(&seen.last, names);
-    if !kept.is_empty() {
-        let list: Vec<&str> = kept.iter().take(6).map(String::as_str).collect();
-        ui.weak(format!(
-            "Solides, laissés visibles ici : {}",
-            list.join(", ")
-        ));
+    for (hidden, label) in [(false, "laissés visibles"), (true, "retirés")] {
+        let solid = solid_ones(&seen.last, names, hidden);
+        if !solid.is_empty() {
+            let list: Vec<&str> = solid.iter().take(6).map(String::as_str).collect();
+            ui.weak(format!("Solides, {label} ici : {}", list.join(", ")));
+        }
     }
     ui.collapsing("Décor au centre de l'image", |ui| {
         for v in in_view(&seen.last, &seen.sight, names) {
@@ -782,6 +804,7 @@ mod tests {
     #[test]
     fn families_take_the_show_and_leave_what_guides_or_lights() {
         let label = |name: &str| family(&kind(name)).map(|f| FAMILIES[f].label);
+        assert_eq!(FAMILIES[SIGNS].label, "Enseignes et écrans");
         assert_eq!(FAMILIES[FLAGS].label, "Drapeaux et fanions");
         assert!(FAMILIES[CROWD].label.starts_with("Public"));
         for (name, want) in [
@@ -864,7 +887,9 @@ mod tests {
         let instance = DATA + 0x1000;
         let mut c = fresh();
         c.bus.write32(instance + ID, rid);
-        c.bus.write32(instance + SHAPE, solid as u32 * DATA);
+        c.bus.write32(instance + SHAPE, DATA);
+        c.bus
+            .write32(instance + FLAGS_WORD, if solid { 0x20 } else { 0x1_0003 });
         c.g[A1][0] = instance as u64;
         c.g[RA][0] = BACK as u64;
         c.g[V0][0] = 0;
@@ -909,7 +934,7 @@ mod tests {
         let mut c = fresh();
         c.bus.write32(instance + ID, rid);
         c.bus.write32(instance + SHAPE, DATA);
-        c.bus.write32(instance + FLAGS_WORD, flags);
+        c.bus.write32(instance + FLAGS_WORD, flags | 0x40);
         let shown = flags & MODEL_SHOWN != 0;
         !hides(&mut c, instance, shown)
     }
@@ -933,15 +958,22 @@ mod tests {
         };
         play(&on, &[], false);
         assert!(!drawn(0x108, false));
-        assert!(drawn(0x108, true), "solid: stays in sight");
+        assert!(!drawn(0x108, true), "solid, but only for show");
+        assert!(drawn(0x208, true), "solid: stays in sight");
         assert!(drawn(0x110, false), "Metro City");
         assert!(!drawn(0x208, false));
         assert!(drawn(0x308, false));
         assert!(drawn(0x180, false), "made by the game: no name");
         assert_eq!(emitted(&[0x108, 0x110, 0x308]), [0x110, 0x308]);
         assert!(emitted(&[0x108]).is_empty());
-        assert!(!thrown(0x108, 0), "nothing to bump into: an emitter");
-        assert!(thrown(0x108, MODEL_SHOWN), "solid: stays in sight");
+        assert!(!thrown(0x208, 0), "nothing to see: an emitter");
+        assert!(thrown(0x208, MODEL_SHOWN), "solid: stays in sight");
+        let shy = SceneryFamilies {
+            solid_show: false,
+            ..on.clone()
+        };
+        play(&shy, &[], false);
+        assert!(drawn(0x108, true) && !drawn(0x108, false));
         play(&on, &[], true);
         assert!(!drawn(0x108, false));
         assert!(drawn(0x208, false), "a challenge keeps its gates");
