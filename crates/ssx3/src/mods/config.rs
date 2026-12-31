@@ -95,7 +95,7 @@ section! {
         flags: bool = true,
         crowd: bool = true,
         markings: bool = true,
-        /// Neons, spotlights and signs: also what riders can hit.
+        /// Spotlights and signs: also what riders can hit.
         solid_show: bool = true,
         /// The other families: the same.
         solid_too: bool = false,

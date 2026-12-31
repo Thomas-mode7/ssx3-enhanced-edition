@@ -59,7 +59,7 @@ pub struct Family {
     names: &'static [&'static str],
 }
 
-/// The first ones, up to this one, are only for show.
+const SPOTLIGHTS: usize = 1;
 const SIGNS: usize = 2;
 const FLAGS: usize = 5;
 const CROWD: usize = 6;
@@ -84,6 +84,7 @@ pub const FAMILIES: [Family; 8] = [
         guides: false,
         names: &[
             "searchlight*",
+            "l_spotlight*",
             "pinlight*",
             "uplight*",
             "duolight*",
@@ -102,6 +103,10 @@ pub const FAMILIES: [Family; 8] = [
             "billboard*",
             "animbillboard*",
             "lighted_billboard*",
+            "lightedbillboard*",
+            // (Not their triggers and emitters.)
+            "crbillboard",
+            "crbillboardb",
             "jumbotron*",
             "loga",
             "multia*",
@@ -190,10 +195,14 @@ pub const FAMILIES: [Family; 8] = [
     },
 ];
 
-/// Never hidden by a family: what lights the way, what is not scenery, and
-/// the glass tubes, which may be ridden.
+/// Never hidden by a family: what lights the way, shows the edge, may be
+/// ridden, grows (`con_bboard`: conifers) or is not scenery.
 const KEPT: &[&str] = &[
     "glass_tube*",
+    "outbound*",
+    "eventrailaddboard*",
+    "con_bboard*",
+    "bboard_group*",
     "gameplay_light_fixtures*",
     "stlamps*",
     "roadflare*",
@@ -511,6 +520,10 @@ const MODEL_SHOWN: u32 = 4;
 /// instance has a shape.)
 const COLLIDES: u32 = 0x20 | 0x40;
 
+/// Solid ones close to the line of a descent, seen in game: a sign or a light
+/// that riders may hit there stays in sight, whatever `solid_show` says.
+const ON_THE_WAY: [Rid; 4] = [0x1212d, 0x2f62d, 0x2a12d, 0x5b620];
+
 fn is_solid(shape: u32, flags: u32) -> bool {
     shape != 0 && flags & COLLIDES != 0
 }
@@ -529,7 +542,9 @@ fn hidden(rid: Rid, solid: bool, mask: u32) -> bool {
         return true;
     }
     names().and_then(|n| n.families.get(&rid)).is_some_and(|f| {
-        let although_solid = if usize::from(*f) <= SIGNS {
+        // (Solid neons may be ridden like rails.)
+        let for_show = (SPOTLIGHTS..=SIGNS).contains(&usize::from(*f));
+        let although_solid = if for_show && !ON_THE_WAY.contains(&rid) {
             SOLID_SHOW | SOLID_TOO
         } else {
             SOLID_TOO
@@ -745,7 +760,7 @@ pub fn ui(ui: &mut egui::Ui, families: &mut SceneryFamilies, picks: &mut Vec<Str
     ui.label("Ce qui est solide laisse un obstacle invisible :");
     ui.checkbox(
         &mut families.solid_show,
-        "Retirer quand même néons, projecteurs et enseignes",
+        "Retirer quand même projecteurs et enseignes",
     );
     ui.checkbox(&mut families.solid_too, "Retirer quand même tout le reste");
     let names = match NAMES.get() {
@@ -811,6 +826,7 @@ mod tests {
     #[test]
     fn families_take_the_show_and_leave_what_guides_or_lights() {
         let label = |name: &str| family(&kind(name)).map(|f| FAMILIES[f].label);
+        assert_eq!(FAMILIES[SPOTLIGHTS].label, "Projecteurs, lasers et flashs");
         assert_eq!(FAMILIES[SIGNS].label, "Enseignes et écrans");
         assert_eq!(FAMILIES[FLAGS].label, "Drapeaux et fanions");
         assert_eq!(FAMILIES[MARKINGS].label, "Flèches et marquages");
@@ -822,6 +838,18 @@ mod tests {
                 Some("Projecteurs, lasers et flashs"),
             ),
             ("mdl_ARA1_loga_1", Some("Enseignes et écrans")),
+            ("mdl_ERA5_crbillboard_1", Some("Enseignes et écrans")),
+            ("mdl_ERA5_crbillboardb_1", Some("Enseignes et écrans")),
+            ("mdl_ERA5_lightedbillboard_2", Some("Enseignes et écrans")),
+            ("mdl_ERA5_crbillboardtrigger_1", None),
+            ("mdl_ERA5_crbillboardemitter_1", None),
+            ("mdl_ERA5_outbound_1", None),
+            ("mdl_ERA5_eventrailaddboard_1", None),
+            ("mdl_ERA5_con_bboard_group_1", None),
+            (
+                "mdl_DRA4_l_spotlight_1",
+                Some("Projecteurs, lasers et flashs"),
+            ),
             ("mdl_ARA1_logabin_1", None),
             ("flg_ARA1_racegatetopa", Some("Arches et portes")),
             ("mdl_EBC3_challenge2_gate_1", Some("Arches et portes")),
@@ -958,6 +986,8 @@ mod tests {
             (0x208, "checkpoint_a"),
             (0x308, "hut"),
             (0x310, "hut"),
+            (0x408, "billboard_a"),
+            (0x1212d, "animbillboard_a"),
         ];
         let all = named.map(|(rid, n)| (rid, n.to_string())).into();
         assert!(NAMES.set(Ok(Names::new(all))).is_ok());
@@ -967,7 +997,9 @@ mod tests {
         };
         play(&on, &[], false);
         assert!(!drawn(0x108, false));
-        assert!(!drawn(0x108, true), "solid, but only for show");
+        assert!(drawn(0x108, true), "a solid neon may be a rail");
+        assert!(!drawn(0x408, true), "solid, but only for show");
+        assert!(drawn(0x1212d, true), "on the way");
         assert!(drawn(0x208, true), "solid: stays in sight");
         assert!(drawn(0x110, false), "Metro City");
         assert!(!drawn(0x208, false));
@@ -982,7 +1014,7 @@ mod tests {
             ..on.clone()
         };
         play(&shy, &[], false);
-        assert!(drawn(0x108, true) && !drawn(0x108, false));
+        assert!(drawn(0x408, true) && !drawn(0x408, false));
         play(&on, &[], true);
         assert!(!drawn(0x108, false));
         assert!(drawn(0x208, false), "a challenge keeps its gates");
