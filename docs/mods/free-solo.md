@@ -23,7 +23,13 @@ A relaxed free ride: the mountain without the show. Code: `crates/ssx3/src/mods/
 
 **Light at night.** Nothing here darkens the snow: the terrain's light is baked in its colours, and the lights that shine on riders are records of their own, apart from the lamp models and the halos (`docs/investigation/world-lights.md`).
 
-**Not done**: markings painted in the terrain's own textures (not instances). Fireworks keep their sound.
+**Marks painted on the snow** (`free_solo_marks.rs`, the "arrows and markings" switch). They are terrain patches with a picture of their own, not instances; hiding one would leave a hole.
+- A mark: shine texture (`+0x1a4`) 62 and shine flags (`+0xc` & 0x600000), or no shine but the same picture (`+0x1a0`) shown once (UVs 0 to 1). Seen in game on Snow Jam, Ruthless Ridge and Gravitude. Other shines (198, 297) are not touched: probably ice.
+- It takes the texture, UVs (`+0x20`), flags and shine of the nearest plain snow patch in sight (no shine, repeated texture; same surface and section first), and keeps its own lightmap (`+0x1a2`).
+- Only while `PS2BezierMan_v18` 0x38b370 draws the queues: the patch is put back right after, so the physics never sees it. UVs are cached with the tessellation: when a patch changes, its cache entries are aged so that the game's own `BezierPatchCache_ReleaseUnused` 0x374b38 frees them and tessellates again.
+- With no plain snow in sight the mark stays.
+
+**Not done**: fireworks keep their sound.
 
 **To check in game**: the eyes' position (head or hat in the picture?), comfort of the smoothing, the HUD during a challenge, L3+R3 not changing the view; each family on the three peaks, what stays because it is solid, night tracks, Metro City untouched.
 

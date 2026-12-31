@@ -18,6 +18,7 @@ use ssx3_game_base::wscript_state::the_wscript_man;
 #[cfg(not(test))]
 use super::config;
 use super::config::{FreeSolo, ModsConfig};
+use super::free_solo_marks as marks;
 use super::free_solo_scenery::{self as scenery, Sight};
 use super::{HookPoint, Module, Status, at};
 
@@ -27,7 +28,7 @@ const DJ_SPEECH_ON: u32 = 0x0029_f0d8;
 const ARCADE_SPEECH_ON: u32 = 0x0029_f160;
 const ADD_HALOS: u32 = 0x002e_2ff8;
 
-const POINTS: [HookPoint; 11] = {
+const POINTS: [HookPoint; 12] = {
     let [a, b, c, d, e, f] = scenery::POINTS;
     [
         at(COMPUTE_VIEW, "GameCamera_ComputeView"),
@@ -41,6 +42,7 @@ const POINTS: [HookPoint; 11] = {
         d,
         e,
         f,
+        marks::POINT,
     ]
 };
 
@@ -59,7 +61,8 @@ fn install(h: &mut Hooks<'_>) -> Result<(), HookError> {
     h.chain(DJ_SPEECH_ON, dj_speech_on, &PREV_DJ)?;
     h.chain(ARCADE_SPEECH_ON, arcade_speech_on, &PREV_ARCADE)?;
     h.chain(ADD_HALOS, add_halos, &PREV_HALOS)?;
-    scenery::install(h)
+    scenery::install(h)?;
+    marks::install(h)
 }
 
 fn ui(ui: &mut egui::Ui, c: &mut ModsConfig) {

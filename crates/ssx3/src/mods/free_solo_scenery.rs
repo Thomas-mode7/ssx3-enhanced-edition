@@ -63,6 +63,7 @@ pub struct Family {
 const SIGNS: usize = 2;
 const FLAGS: usize = 5;
 const CROWD: usize = 6;
+const MARKINGS: usize = 7;
 
 pub const FAMILIES: [Family; 8] = [
     Family {
@@ -267,7 +268,7 @@ fn family(kind: &str) -> Option<usize> {
 /// An instance's id: its number, then its section in the low byte.
 type Rid = u32;
 /// Metro City's two sections: they keep everything.
-fn metro_city(rid: Rid) -> bool {
+pub(super) fn metro_city(rid: Rid) -> bool {
     matches!(rid & 0xff, 14 | 16)
 }
 
@@ -491,6 +492,11 @@ pub fn frame(now: Option<(&SceneryFamilies, &[String], bool, Sight)>) {
     let mut seen = lock(&SEEN);
     seen.last = std::mem::take(&mut seen.now);
     seen.sight = sight;
+}
+
+/// Whether the marks painted on the snow are hidden (`free_solo_marks.rs`).
+pub(super) fn marks_hidden() -> bool {
+    HIDDEN.load(Ordering::Relaxed) & 1 << MARKINGS != 0
 }
 
 /// Instance fields: its box, its sphere, its id and its collision shape.
@@ -806,6 +812,7 @@ mod tests {
         let label = |name: &str| family(&kind(name)).map(|f| FAMILIES[f].label);
         assert_eq!(FAMILIES[SIGNS].label, "Enseignes et écrans");
         assert_eq!(FAMILIES[FLAGS].label, "Drapeaux et fanions");
+        assert_eq!(FAMILIES[MARKINGS].label, "Flèches et marquages");
         assert!(FAMILIES[CROWD].label.starts_with("Public"));
         for (name, want) in [
             ("mdl_ARA1_neon_eb_3", Some("Néons")),
