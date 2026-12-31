@@ -23,13 +23,15 @@ const OBJECT_RENDER: u32 = 0x0035_6298;
 const FLAGS_RENDER: u32 = 0x0034_c7f8;
 const CROWD_SPRITES: u32 = 0x0022_9ba8;
 const CROWD_MODELS: u32 = 0x0034_4138;
+const PARTICLES_EMIT: u32 = 0x0035_8260;
 
-pub const POINTS: [HookPoint; 5] = [
+pub const POINTS: [HookPoint; 6] = [
     at(DRAW_MODEL, "PS2GraphicsMan_v95"),
     at(OBJECT_RENDER, "ModObj_Render"),
     at(FLAGS_RENDER, "cFlagManager_Render"),
     at(CROWD_SPRITES, "CrowdMan2d_RenderSprites"),
     at(CROWD_MODELS, "CrowdMan3d_Render"),
+    at(PARTICLES_EMIT, "MultiParticle_EmitAtInstances"),
 ];
 
 pub fn install(h: &mut Hooks<'_>) -> Result<(), HookError> {
@@ -38,6 +40,7 @@ pub fn install(h: &mut Hooks<'_>) -> Result<(), HookError> {
     h.chain(FLAGS_RENDER, flags_render, &PREV_FLAGS)?;
     h.chain(CROWD_SPRITES, crowd_sprites, &PREV_SPRITES)?;
     h.chain(CROWD_MODELS, crowd_models, &PREV_CROWD)?;
+    h.chain(PARTICLES_EMIT, particles_emit, &PREV_PARTICLES)?;
     ssx3_render::world_casters::set_hidden_hook(casts_nothing);
     std::thread::spawn(|| {
         let _ = NAMES.set(read_names().map(Names::new));
@@ -488,6 +491,12 @@ pub fn frame(now: Option<(&SceneryFamilies, &[String], bool, Sight)>) {
 const SPHERE: u32 = 0x50;
 const ID: u32 = 0x78;
 const SHAPE: u32 = 0x88;
+const FLAGS_WORD: u32 = 8;
+const MODEL_SHOWN: u32 = 4;
+
+// A `MultiParticle`: how many instances, and the list of their ids.
+const EFFECT_COUNT: u32 = 4;
+const EFFECT_LIST: u32 = 0xc;
 
 /// Whether the instance with this id is hidden; `solid`: riders hit it.
 fn hidden(rid: Rid, solid: bool, mask: u32) -> bool {
@@ -503,14 +512,15 @@ fn hidden(rid: Rid, solid: bool, mask: u32) -> bool {
         .is_some_and(|f| mask & 1 << f != 0 && (!solid || mask & SOLID_TOO != 0))
 }
 
-/// The drawer's decision, noted for the overlay.
-fn hides(c: &mut Cpu, instance: u32) -> bool {
+/// The drawer's decision, noted for the overlay. `shown`: the game draws a
+/// model for it, so a solid one must stay in sight.
+fn hides(c: &mut Cpu, instance: u32, shown: bool) -> bool {
     let mask = HIDDEN.load(Ordering::Relaxed);
     if mask == 0 || instance == 0 {
         return false;
     }
     let rid = c.bus.read32(instance + ID);
-    let solid = c.bus.read32(instance + SHAPE) != 0;
+    let solid = c.bus.read32(instance + SHAPE) != 0 && shown;
     let hidden = hidden(rid, solid, mask);
     let sphere = [0, 4, 8, 12].map(|i| f32::from_bits(c.bus.read32(instance + SPHERE + i)));
     lock(&SEEN).now.insert(
@@ -529,10 +539,11 @@ static PREV_OBJECT: Prev = Prev::new();
 static PREV_FLAGS: Prev = Prev::new();
 static PREV_SPRITES: Prev = Prev::new();
 static PREV_CROWD: Prev = Prev::new();
+static PREV_PARTICLES: Prev = Prev::new();
 
 fn draw_model(c: &mut Cpu) {
     let instance = c.g[A1][0] as u32;
-    if hides(c, instance) {
+    if hides(c, instance, true) {
         skip(c);
     } else {
         PREV_MODEL.call(c);
@@ -544,11 +555,51 @@ fn object_render(c: &mut Cpu) {
     let object = c.g[A0][0] as u32;
     if HIDDEN.load(Ordering::Relaxed) != 0 {
         let instance = node_instance(c, object);
-        if hides(c, instance) {
+        // An emitter of particles has no model of its own.
+        let shown = instance != 0 && c.bus.read32(instance + FLAGS_WORD) & MODEL_SHOWN != 0;
+        if hides(c, instance, shown) {
             return skip(c);
         }
     }
     PREV_OBJECT.call(c);
+}
+
+/// One effect thrown at a list of instances: for this call, the list only
+/// has the ones in sight.
+fn particles_emit(c: &mut Cpu) {
+    let mask = HIDDEN.load(Ordering::Relaxed);
+    if mask == 0 {
+        return PREV_PARTICLES.call(c);
+    }
+    let effect = c.g[A0][0] as u32;
+    // From here the count is in memory.
+    c.release_object(effect);
+    let count = c.bus.read32(effect + EFFECT_COUNT);
+    let list = c.bus.read32(effect + EFFECT_LIST);
+    let entries = (count as i32).max(0) as u32;
+    let all: Vec<Rid> = (0..entries).map(|i| c.bus.read32(list + 4 * i)).collect();
+    let kept: Vec<Rid> = all
+        .iter()
+        .copied()
+        .filter(|rid| !hidden(*rid, false, mask))
+        .collect();
+    if kept.len() == all.len() {
+        return PREV_PARTICLES.call(c);
+    }
+    if kept.is_empty() {
+        return skip(c);
+    }
+    set_list(c, effect, list, &kept);
+    PREV_PARTICLES.call(c);
+    c.release_object(effect);
+    set_list(c, effect, list, &all);
+}
+
+fn set_list(c: &mut Cpu, effect: u32, list: u32, rids: &[Rid]) {
+    for (i, rid) in rids.iter().enumerate() {
+        c.bus.write32(list + 4 * i as u32, *rid);
+    }
+    c.bus.write32(effect + EFFECT_COUNT, rids.len() as u32);
 }
 
 /// The cloths and the crowds are drawn by their own managers, all at once:
@@ -822,6 +873,47 @@ mod tests {
         c.g[V0][0] == 1
     }
 
+    const EFFECT: u32 = DATA + 0x1000;
+    const LIST: u32 = DATA + 0x2000;
+
+    /// What an effect sees of its list; the list is whole again afterwards.
+    fn emitted(rids: &[Rid]) -> Vec<Rid> {
+        static SAW: Mutex<Vec<Rid>> = Mutex::new(Vec::new());
+        fn emit(c: &mut Cpu) {
+            *lock(&SAW) = (0..c.bus.read32(EFFECT + EFFECT_COUNT))
+                .map(|i| c.bus.read32(LIST + 4 * i))
+                .collect();
+            ran(c);
+        }
+        PREV_PARTICLES.set_for_host(emit);
+        lock(&SAW).clear();
+        let mut c = fresh();
+        c.bus.write32(EFFECT + EFFECT_COUNT, rids.len() as u32);
+        c.bus.write32(EFFECT + EFFECT_LIST, LIST);
+        let list = |i: usize| LIST + 4 * i as u32;
+        for (i, rid) in rids.iter().enumerate() {
+            c.bus.write32(list(i), *rid);
+        }
+        c.g[A0][0] = EFFECT as u64;
+        particles_emit(&mut c);
+        assert_eq!(c.bus.read32(EFFECT + EFFECT_COUNT), rids.len() as u32);
+        for (i, rid) in rids.iter().enumerate() {
+            assert_eq!(c.bus.read32(list(i)), *rid);
+        }
+        lock(&SAW).clone()
+    }
+
+    /// Whether a solid scripted object is rendered.
+    fn thrown(rid: Rid, flags: u32) -> bool {
+        let instance = DATA + 0x1000;
+        let mut c = fresh();
+        c.bus.write32(instance + ID, rid);
+        c.bus.write32(instance + SHAPE, DATA);
+        c.bus.write32(instance + FLAGS_WORD, flags);
+        let shown = flags & MODEL_SHOWN != 0;
+        !hides(&mut c, instance, shown)
+    }
+
     /// (One test: the frame's state is the process's.)
     #[test]
     fn scenery_goes_and_comes_back() {
@@ -846,6 +938,10 @@ mod tests {
         assert!(!drawn(0x208, false));
         assert!(drawn(0x308, false));
         assert!(drawn(0x180, false), "made by the game: no name");
+        assert_eq!(emitted(&[0x108, 0x110, 0x308]), [0x110, 0x308]);
+        assert!(emitted(&[0x108]).is_empty());
+        assert!(!thrown(0x108, 0), "nothing to bump into: an emitter");
+        assert!(thrown(0x108, MODEL_SHOWN), "solid: stays in sight");
         play(&on, &[], true);
         assert!(!drawn(0x108, false));
         assert!(drawn(0x208, false), "a challenge keeps its gates");

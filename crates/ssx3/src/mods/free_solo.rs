@@ -27,8 +27,8 @@ const DJ_SPEECH_ON: u32 = 0x0029_f0d8;
 const ARCADE_SPEECH_ON: u32 = 0x0029_f160;
 const ADD_HALOS: u32 = 0x002e_2ff8;
 
-const POINTS: [HookPoint; 10] = {
-    let [a, b, c, d, e] = scenery::POINTS;
+const POINTS: [HookPoint; 11] = {
+    let [a, b, c, d, e, f] = scenery::POINTS;
     [
         at(COMPUTE_VIEW, "GameCamera_ComputeView"),
         at(HUD_RENDER, "cOVStateHUD1P_Render"),
@@ -40,6 +40,7 @@ const POINTS: [HookPoint; 10] = {
         c,
         d,
         e,
+        f,
     ]
 };
 
