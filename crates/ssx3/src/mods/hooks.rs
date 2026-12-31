@@ -7,7 +7,7 @@ use ssx3_engine::ssx3_plugin::{HookError, Hooks, Plugin};
 use winit::event::WindowEvent;
 use winit::window::Window;
 
-use super::{MODULES, config, overlay};
+use super::{MODULES, config, free_solo, overlay};
 use crate::present::Presenter;
 
 /// The mods as one Rust plugin, so that the engine installs their hooks last
@@ -51,9 +51,11 @@ pub fn window_event(window: Option<&Window>, engine: &mut Engine, event: &Window
     overlay::with(|o| o.window_event(window, engine, event))
 }
 
-/// L3+R3 on pad 1 while the game runs (`buttons`: libpad bits).
+/// L3+R3 (overlay) and L3 (Free Solo) on pad 1 while the game runs
+/// (`buttons`: libpad bits).
 pub fn pad_state(buttons: u16, window: Option<&Window>, engine: &mut Engine) {
     overlay::with(|o| o.pad_state(buttons, window, engine));
+    free_solo::pad_state(buttons, overlay_open());
 }
 
 /// One displayed frame of the overlay: controller navigation, and the game

@@ -89,7 +89,6 @@ section! {
     FreeSolo {
         enabled: bool = false,
         minimal_hud: bool = true,
-        first_person: bool = false,
         horizon_lock: bool = true,
         smoothing: f32 = 0.5,
     }
