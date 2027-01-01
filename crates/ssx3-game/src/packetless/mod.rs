@@ -137,6 +137,7 @@ fn empty_packet(c: &mut Cpu, gm: u32) -> u32 {
 
 fn record(start: u32, cmd: Cmd) {
     direct::record(Recorded {
+        muted: false,
         start,
         end: start,
         first_tag: 0,

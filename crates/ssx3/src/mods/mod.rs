@@ -13,12 +13,18 @@ pub mod combo_vfx;
 pub mod config;
 pub mod controls;
 pub mod free_solo;
+mod free_solo_marks;
+mod free_solo_rider;
+mod free_solo_scenery;
+mod free_solo_start;
+mod free_solo_view;
 pub mod graphics_env;
 pub mod hooks;
 mod overlay;
 pub mod progression;
 pub mod qol;
 mod raster;
+mod view_limit;
 pub mod visual_aids;
 
 use ssx3_engine::ssx3_plugin::{HookError, Hooks};

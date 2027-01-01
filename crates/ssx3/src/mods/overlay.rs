@@ -13,6 +13,7 @@ use winit::keyboard::{KeyCode, PhysicalKey};
 use winit::window::Window;
 
 use super::config::{self, ModsConfig};
+use super::free_solo_start;
 use super::raster::Raster;
 use super::{MODULES, Status};
 use crate::present::Presenter;
@@ -31,6 +32,10 @@ pub struct Overlay {
     ctx: egui::Context,
     raster: Raster,
     open: bool,
+    /// Open to ask where Free Solo starts, in place of the pages.
+    question: bool,
+    /// It is answered: to close.
+    answered: bool,
     /// The chord is still held from the last time it was used.
     chord_held: bool,
     events: Vec<egui::Event>,
@@ -101,6 +106,8 @@ impl Overlay {
             ctx,
             raster: Raster::default(),
             open: false,
+            question: false,
+            answered: false,
             chord_held: false,
             events: Vec::new(),
             held: None,
@@ -125,6 +132,7 @@ impl Overlay {
         if self.open {
             engine.pause();
         } else {
+            (self.question, self.answered) = (false, false);
             config::save();
             self.preview = 0;
             engine.resume();
@@ -235,7 +243,9 @@ impl Overlay {
         if self.open {
             return; // A preview frame: `frame` reads the controller.
         }
-        if self.chord(buttons & CHORD == CHORD) {
+        let chord = self.chord(buttons & CHORD == CHORD);
+        self.question = !chord && free_solo_start::take_question();
+        if chord || self.question {
             self.toggle(window, engine);
         }
     }
@@ -254,6 +264,10 @@ impl Overlay {
             if !self.open {
                 return false;
             }
+        }
+        if self.answered {
+            self.toggle(window, engine);
+            return false;
         }
         if self.preview > 0 {
             self.preview -= 1;
@@ -348,7 +362,14 @@ impl Overlay {
             .or_default()
             .native_pixels_per_point = Some(ppp);
         let ctx = self.ctx.clone();
-        let mut out = ctx.run_ui(input, |ui| contents(ui, &mut self.module, c));
+        let mut out = ctx.run_ui(input, |ui| {
+            if self.question {
+                egui::CentralPanel::default()
+                    .show(ui, |ui| self.answered |= free_solo_start::question(ui));
+            } else {
+                contents(ui, &mut self.module, c);
+            }
+        });
         for (id, deltas) in &out.textures_delta.set {
             for d in deltas {
                 self.raster.set_texture(*id, d);
@@ -472,6 +493,30 @@ mod tests {
         o.key(Key::Enter);
         frames(&mut o, &mut c, 2);
         assert!(!c.enabled);
+    }
+
+    /// With a controller alone: down twice and Cross is the second peak.
+    #[test]
+    fn the_start_of_free_solo_is_chosen_with_the_arrows() {
+        let _one = free_solo_start::tests::alone();
+        let mut o = Overlay::new();
+        o.question = true;
+        let mut c = ModsConfig::default();
+        let px = frames(&mut o, &mut c, 2);
+        if let Some(dir) = std::env::var_os("SSX3_MODS_SNAPSHOT") {
+            let (_, (w, h), _) = placement(1280.0, 960.0);
+            let png = ssx3_core::png::encode(w as u32, h as u32, &px);
+            std::fs::write(std::path::Path::new(&dir).join("question.png"), png).unwrap();
+        }
+        for _ in 0..2 {
+            o.key(Key::ArrowDown);
+            frames(&mut o, &mut c, 2);
+        }
+        assert!(!o.answered);
+        o.key(Key::Enter);
+        frames(&mut o, &mut c, 2);
+        assert!(o.answered);
+        assert_eq!(free_solo_start::tests::wanted(), 15);
     }
 
     #[test]

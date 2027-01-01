@@ -405,6 +405,7 @@ pub fn render_depth_fog(c: &mut Cpu) {
         windows = 1;
     }
     ssx3_render::direct::record(Recorded {
+        muted: false,
         start: at,
         end: at,
         first_tag: 0,

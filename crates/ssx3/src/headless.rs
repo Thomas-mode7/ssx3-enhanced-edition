@@ -163,6 +163,7 @@ pub fn run(plugins: Vec<Box<dyn ssx3_engine::ssx3_plugin::Plugin>>) {
         }
         engine.set_pad(0, held[0]);
         engine.set_pad(1, held[1]);
+        crate::mods::hooks::headless_pad(f, held[0], &mut engine);
         ssx3_ps2::vu::capture::set_frame(f);
         if let Some((n, from)) = forced_updates {
             ssx3_game::tick::set_updates_per_vsync(if f >= from { n } else { 1 });

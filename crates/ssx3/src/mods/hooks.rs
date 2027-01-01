@@ -7,7 +7,7 @@ use ssx3_engine::ssx3_plugin::{HookError, Hooks, Plugin};
 use winit::event::WindowEvent;
 use winit::window::Window;
 
-use super::{MODULES, config, overlay};
+use super::{MODULES, config, free_solo, overlay};
 use crate::present::Presenter;
 
 /// The mods as one Rust plugin, so that the engine installs their hooks last
@@ -51,9 +51,46 @@ pub fn window_event(window: Option<&Window>, engine: &mut Engine, event: &Window
     overlay::with(|o| o.window_event(window, engine, event))
 }
 
-/// L3+R3 on pad 1 while the game runs (`buttons`: libpad bits).
-pub fn pad_state(buttons: u16, window: Option<&Window>, engine: &mut Engine) {
+/// L3+R3 (overlay) and L3 (Free Solo) on pad 1 while the game runs
+/// (`buttons`: libpad bits). Its right stick may turn the head instead.
+pub fn pad_state(
+    (buttons, sticks): &mut (u16, [u8; 4]),
+    window: Option<&Window>,
+    engine: &mut Engine,
+) {
+    let buttons = *buttons;
     overlay::with(|o| o.pad_state(buttons, window, engine));
+    free_solo::pad_state(buttons, sticks, overlay_open());
+}
+
+/// The headless runner's pad 1 at `frame`, for L3 and the right stick:
+/// `SSX3_STICKS="frame:x:y:frames,..."`, x and y as the pad gives them (0 to
+/// 255, right and down up, 128 at rest).
+pub fn headless_pad(frame: u64, buttons: u16, engine: &mut Engine) {
+    let script = ssx3_core::config::var("SSX3_STICKS");
+    let mut sticks = [0x80; 4];
+    if let Some(s) = script.as_deref().and_then(|s| scripted_stick(s, frame)) {
+        sticks = s;
+    }
+    free_solo::pad_state(buttons, &mut sticks, false);
+    if script.is_some() {
+        engine.set_sticks(0, sticks);
+    }
+}
+
+/// `from:x:y:frames`, and the left stick's two after them if it moves too.
+fn scripted_stick(script: &str, frame: u64) -> Option<[u8; 4]> {
+    script.split(',').find_map(|e| {
+        let mut p = e.trim().split(':');
+        let from: u64 = p.next()?.parse().ok()?;
+        let (x, y) = (p.next()?.parse().ok()?, p.next()?.parse().ok()?);
+        let frames: u64 = p.next()?.parse().ok()?;
+        let mut left = || p.next().map_or(Some(0x80), |v| v.parse().ok());
+        let left = [left()?, left()?];
+        (from..from.saturating_add(frames))
+            .contains(&frame)
+            .then_some([x, y, left[0], left[1]])
+    })
 }
 
 /// One displayed frame of the overlay: controller navigation, and the game
@@ -69,4 +106,16 @@ pub fn overlay_frame(
 /// Hand the overlay's image (or none) to the presenter.
 pub fn draw_overlay(presenter: &mut Presenter, window: Option<&Window>) {
     overlay::with(|o| o.draw(presenter, window));
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn a_scripted_stick_is_held_for_its_frames() {
+        let at = |f| super::scripted_stick("100:255:128:10, 200:128:0:5:128:0", f);
+        assert_eq!(at(99), None);
+        assert_eq!(at(109), Some([255, 128, 128, 128]));
+        assert_eq!(at(110), None);
+        assert_eq!(at(204), Some([128, 0, 128, 0]));
+    }
 }

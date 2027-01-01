@@ -23,6 +23,7 @@ mod bake_blur;
 pub mod debug;
 mod depth_query;
 mod draw;
+pub mod fisheye;
 pub mod gs;
 mod layers;
 mod options;
@@ -141,6 +142,8 @@ pub struct Inner {
     opts: Options,
     /// The renderer's own passes (created on first use).
     post: Option<post::Post>,
+    /// The front end's fish-eye (created on first use).
+    fisheye: Option<fisheye::Pass>,
     /// The shadow map (options: shadows).
     shadow: Option<shadow::Shadow>,
     /// The game's key light (towards it), eased from frame to frame.
@@ -610,6 +613,7 @@ impl Renderer {
                 hud_squeeze: 1.0,
                 opts: Options::default(),
                 post: None,
+                fisheye: None,
                 shadow: None,
                 key_light: [0.0, 0.6, 0.8],
                 world_casters: None,
@@ -1814,6 +1818,7 @@ impl Inner {
             .filter(|_| dbg.trace.is_none_or(|f| f == self.stats.frames));
         let opts = self.opts;
         let show = shadow::show();
+        let calm = ssx3_render::direct::neutral();
         let time = self.game_time;
         for (bi, b) in batches.iter().enumerate() {
             let st = &b.state;
@@ -2207,6 +2212,28 @@ impl Inner {
                         _ => 65536.0,
                     };
                 }
+                let on_snow = || {
+                    st.target == self.gs.main_fbp
+                        && !b.tag.hud
+                        && b.tag.post.is_none()
+                        && b.gpu.is_some_and(|g| match g.program {
+                            ssx3_render::gpu::Program::Bezier => true,
+                            // Trails (depth-tested) and snow spray, in the
+                            // colour of the light where they were made.
+                            ssx3_render::gpu::Program::Mat3Strip => {
+                                (st.ctx.test >> 16) & 1 != 0 && (st.ctx.test >> 17) & 3 >= 2
+                            }
+                            ssx3_render::gpu::Program::Mat4Particles => {
+                                p.u.src_mode == 1 && p.u.cs_a == 1.0 && p.u.cs_b == 0.0
+                            }
+                            _ => false,
+                        })
+                };
+                let neutral = match calm {
+                    [_, show] if b.tag.muted => show,
+                    [snow, _] if snow > 0.0 && on_snow() => snow,
+                    _ => 0.0,
+                };
                 let u = &p.u;
                 let words: [u32; 24] = [
                     u.size[0].to_bits(),
@@ -2230,7 +2257,7 @@ impl Inner {
                     u.pad[0].to_bits(),
                     opts.lod_bias.to_bits(),
                     time.to_bits(),
-                    0,
+                    neutral.to_bits(),
                     0,
                     0,
                 ];
@@ -2449,7 +2476,8 @@ impl Inner {
         }
         // The renderer's own passes: AO before the game's post passes, the
         // rest before the HUD (or at the end of a frame without them).
-        let hud_post = opts.bloom == Bloom::Modern || opts.aa != Aa::Off;
+        let curve = fisheye::current();
+        let hud_post = opts.bloom == Bloom::Modern || opts.aa != Aa::Off || curve.is_some();
         // (Sun shadows are applied by the draws themselves: they need the
         // split only for their debug views.)
         let ao_at = if opts.ao != Ao::Off || (opts.shadows && post::debug_view() != 0.0) {
@@ -2470,6 +2498,9 @@ impl Inner {
         };
         if (opts.ao != Ao::Off || ao_at != usize::MAX || hud_post) && self.post.is_none() {
             self.post = Some(post::Post::new(&self.dev));
+        }
+        if curve.is_some() && self.fisheye.is_none() {
+            self.fisheye = Some(fisheye::Pass::new(&self.dev));
         }
         if let Some(po) = self.post.as_mut() {
             po.begin_frame();
@@ -2780,6 +2811,10 @@ impl Inner {
                 }
                 if k == hud_at {
                     po.before_hud(&self.dev, &self.queue, &mut enc, &post_frame, &opts);
+                    if let (Some(curve), Some(pass)) = (curve, self.fisheye.as_mut()) {
+                        let rays = (self.gs.cam.as_ref()).and_then(|c| post::ao_rays(c, self.fxy));
+                        pass.run(&self.dev, &self.queue, &mut enc, &post_frame, curve, rays);
+                    }
                 }
                 pass = begin(&mut enc, cur_target, false);
                 counts[0] += 1;
@@ -3018,6 +3053,10 @@ impl Inner {
             }
             if hud_at == items.len() {
                 po.before_hud(&self.dev, &self.queue, &mut enc, &post_frame, &opts);
+                if let (Some(curve), Some(pass)) = (curve, self.fisheye.as_mut()) {
+                    let rays = (self.gs.cam.as_ref()).and_then(|c| post::ao_rays(c, self.fxy));
+                    pass.run(&self.dev, &self.queue, &mut enc, &post_frame, curve, rays);
+                }
             }
         }
         if self.want_depth && !depth_taken {
@@ -3740,10 +3779,14 @@ impl Build {
                     _ => None,
                 };
                 let cut = capture.and_then(boxed);
+                let muted = capture
+                    .and_then(|k| built.direct.get(k as usize))
+                    .is_some_and(|r| r.muted);
                 b.gs.tag = gs::Tag {
                     terrain: matches!(m, Some(Material::Bezier1 | Material::Bezier2)),
                     boxed: cut.is_some(),
                     open_left: cut == Some(true),
+                    muted,
                     ..Default::default()
                 };
                 if let Some(n) = n {
@@ -4262,6 +4305,7 @@ mod tests {
         for n in [4, 3] {
             let index = frame.direct.len() as u32;
             Arc::make_mut(&mut frame.direct).push(Recorded {
+                muted: false,
                 start: 0,
                 end: 0,
                 first_tag: 0,

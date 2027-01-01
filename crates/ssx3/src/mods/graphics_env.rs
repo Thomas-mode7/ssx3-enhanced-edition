@@ -15,21 +15,25 @@
 //! - **Trees, rocks and buildings** have no distance level of detail in the
 //!   game; they only end with the far plane.
 //! - **Far plane**: the camera's, after the game has computed it. The world
-//!   streamer keeps the original distance (its memory is sized for it).
+//!   streamer keeps the original distance (its memory is sized for it). The
+//!   lists of what is in view are short too: `view_limit.rs` gathers for a
+//!   nearer plane when they would overflow.
 
 use std::sync::Mutex;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 use ssx3_engine::ssx3_plugin::{Cpu, HookError, Hooks, Prev, reg};
 use ssx3_game_base::race::camera::GameCamera;
 
 use super::config::{self, DISTANCE_RANGE, FOG_RANGE, GraphicsEnv, ModsConfig};
-use super::{HookPoint, Module, Status, at};
+use super::{HookPoint, Module, Status, at, view_limit};
 
 const FOG_DENSITY: u32 = 0x002e_e9c0;
 const FOG_NEAR: u32 = 0x002e_ea08;
 const FOG_FAR: u32 = 0x002e_ea50;
 const COMPUTE_VIEW: u32 = 0x0015_e668;
 const UPDATE_STREAM_VIEW: u32 = 0x0015_ec98;
+const GATHER_VISIBLE: u32 = 0x0022_add8;
 const RIDER_LOD: u32 = 0x0012_1f30;
 const LOD_NEAR_DIST: u32 = 0x0039_4bd0;
 const LOD_FAR_DIST: u32 = 0x0039_4bd8;
@@ -41,6 +45,7 @@ const POINTS: &[HookPoint] = &[
     at(FOG_FAR, "WorldPainter_GetFog18"),
     at(COMPUTE_VIEW, "GameCamera_ComputeView"),
     at(UPDATE_STREAM_VIEW, "GameCamera_UpdateStreamView"),
+    at(GATHER_VISIBLE, "Nash_GatherVisible"),
     at(RIDER_LOD, "Rider_ComputeLOD"),
     at(LOD_NEAR_DIST, "PS2BezierMan_GetLodNearDist"),
     at(LOD_FAR_DIST, "PS2BezierMan_GetLodFarDist"),
@@ -153,7 +158,7 @@ static FAR_PLANES: Mutex<Vec<(u32, u32, u32)>> = Mutex::new(Vec::new());
 
 fn compute_view(c: &mut Cpu) {
     let camera = arg(c, 0);
-    let factor = setting(GraphicsEnv::z_far);
+    let factor = setting(GraphicsEnv::z_far).filter(|_| !UNKNOWN_VIEW.load(Ordering::Relaxed));
     let done = returned(c, &PREV_VIEW);
     let mut planes = FAR_PLANES.lock().unwrap_or_else(|e| e.into_inner());
     planes.retain(|p| p.0 != camera);
@@ -181,6 +186,107 @@ fn update_stream_view(c: &mut Cpu) {
     c.object::<GameCamera>(camera).far = own;
     PREV_STREAM.call(c);
     c.object::<GameCamera>(camera).far = far;
+}
+
+static PREV_GATHER: Prev = Prev::new();
+
+/// The far plane of a view wider than the game's (Free Solo's lenses): it
+/// shows more, so its lists are watched too.
+static WIDE_VIEW: Mutex<Option<u32>> = Mutex::new(None);
+/// The nearest its far plane comes to fit in them, as a share of its own.
+const WIDE_FLOOR: f32 = 0.05;
+
+fn wide_view() -> Option<u32> {
+    *WIDE_VIEW.lock().unwrap_or_else(|e| e.into_inner())
+}
+
+/// A wide view with this far plane is about to be drawn (`None`: no more).
+/// False when its lists cannot be watched: it must stay the game's.
+pub(super) fn set_wide_view(far: Option<u32>) -> bool {
+    let far = far.filter(|_| !UNKNOWN_VIEW.load(Ordering::Relaxed));
+    *WIDE_VIEW.lock().unwrap_or_else(|e| e.into_inner()) = far;
+    far.is_some()
+}
+
+/// Set when the view's matrix was not the expected one while too much was in
+/// view: the far plane then stays the game's for the rest of the run.
+static UNKNOWN_VIEW: AtomicBool = AtomicBool::new(false);
+
+/// The factor asked for and the one that fitted, per view.
+static REACH: Mutex<[(f32, f32); 4]> = Mutex::new([(1.0, 1.0); 4]);
+
+/// `gp - 0x854`: the graphics manager. In it: the world-to-clip matrix (valid
+/// here, the game has just used it), the far plane, the view's number and the
+/// views, 0x230 bytes each, with their near plane.
+const GRAPHICS: u32 = 0x854;
+const WORLD_TO_CLIP: u32 = 0x58a0;
+const VIEW_FAR: u32 = 0x590c;
+const VIEW: u32 = 0x10dc;
+const VIEW_NEAR: u32 = 0x6d30;
+const VIEW_SIZE: u32 = 0x230;
+/// The counts of the lists of the visible set.
+const VISIBLE_COUNTS: [u32; 10] = [
+    0x94, 0x1098, 0x209c, 0x40a0, 0x50a8, 0x70ac, 0x78b4, 0x7abc, 0x7bc0, 0x7fc4,
+];
+
+/// The game gathers what is in view: for a nearer far plane when the one asked
+/// for shows more than its lists hold.
+fn gather_visible(c: &mut Cpu) {
+    let gfx = c
+        .bus
+        .read32((c.g[reg::GP][0] as u32).wrapping_sub(GRAPHICS));
+    let far = c.bus.read32(gfx.wrapping_add(VIEW_FAR));
+    let own = FAR_PLANES
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .iter()
+        .find(|p| p.1 == far && p.1 != p.2)
+        .map(|p| f32::from_bits(p.2));
+    let wide = wide_view() == Some(far);
+    if own.is_none() && !wide {
+        return PREV_GATHER.call(c);
+    }
+    let far = f32::from_bits(far);
+    let own = own.unwrap_or(far) * if wide { WIDE_FLOOR } else { 1.0 };
+    let view = c.bus.read32(gfx.wrapping_add(VIEW));
+    let near = gfx.wrapping_add(VIEW_NEAR + VIEW_SIZE.wrapping_mul(view));
+    let near = f32::from_bits(c.bus.read32(near));
+    let word = |row: usize, k: usize| gfx.wrapping_add(WORLD_TO_CLIP + (16 * row + 4 * k) as u32);
+    let m: view_limit::Matrix = std::array::from_fn(|row| {
+        std::array::from_fn(|k| f32::from_bits(c.bus.read32(word(row, k))))
+    });
+    let (roots, wanted) = (arg(c, 1), far / own);
+    let mut reach = REACH.lock().unwrap_or_else(|e| e.into_inner());
+    let slot = &mut reach[view as usize % 4];
+    // A new wish is tried whole at once (the overlay shows a few frames only).
+    let same = (slot.0 - wanted).abs() < 1e-3 * wanted;
+    let last = if same { slot.1 } else { wanted };
+    let Some((nearer, k)) = view_limit::fit(c, roots, &m, [near, own, far], last) else {
+        drop(reach);
+        if view_limit::fits(c, roots, &m) {
+            return PREV_GATHER.call(c);
+        }
+        // Nothing to bring nearer: one image without the world rather than an
+        // overflow.
+        eprintln!("[mods] unknown view matrix: the far plane stays the game's");
+        UNKNOWN_VIEW.store(true, Ordering::Relaxed);
+        let set = arg(c, 0);
+        for at in VISIBLE_COUNTS {
+            c.bus.write32(set.wrapping_add(at), 0);
+        }
+        c.g[reg::V0][0] = c.g[reg::A0][0];
+        c.pc = c.g[reg::RA][0] as u32;
+        return;
+    };
+    *slot = (wanted, k);
+    drop(reach);
+    for row in 0..4 {
+        c.bus.write32(word(row, 2), nearer[row][2].to_bits());
+    }
+    PREV_GATHER.call(c);
+    for row in 0..4 {
+        c.bus.write32(word(row, 2), m[row][2].to_bits());
+    }
 }
 
 static PREV_RIDER: Prev = Prev::new();
@@ -296,7 +402,7 @@ fn lod_far_dist(c: &mut Cpu) {
 }
 
 fn queue_patch(c: &mut Cpu) {
-    if setting(GraphicsEnv::lod).is_none() {
+    if setting(GraphicsEnv::lod).is_none() && wide_view().is_none() {
         return PREV_QUEUE.call(c);
     }
     let (manager, types) = (arg(c, 0), arg(c, 2));
@@ -323,6 +429,7 @@ fn install(h: &mut Hooks<'_>) -> Result<(), HookError> {
     h.chain(FOG_FAR, fog_far, &PREV_FAR)?;
     h.chain(COMPUTE_VIEW, compute_view, &PREV_VIEW)?;
     h.chain(UPDATE_STREAM_VIEW, update_stream_view, &PREV_STREAM)?;
+    h.chain(GATHER_VISIBLE, gather_visible, &PREV_GATHER)?;
     h.chain(RIDER_LOD, rider_lod, &PREV_RIDER)?;
     h.chain(LOD_NEAR_DIST, lod_near_dist, &PREV_LOD_NEAR)?;
     h.chain(LOD_FAR_DIST, lod_far_dist, &PREV_LOD_FAR)?;
@@ -412,6 +519,59 @@ mod tests {
         // The coarse list full: a finer one takes the patch.
         assert_eq!(fallback([4; 4], [900, 0, 0, 0]), Some([6; 4]));
         assert_eq!(fallback([4; 4], [900, 220, 50, 75]), None);
+    }
+
+    /// The hook as a whole: the game's gathering gets a view that fits, and the
+    /// matrix the image is drawn with is as before afterwards.
+    #[test]
+    fn the_game_gathers_only_what_fits() {
+        use crate::mods::view_limit::tests::{NEAR, OWN, ROOTS, view, world};
+        use ssx3_game_base::difftest::{DATA, GAME_GP};
+        const GFX: u32 = DATA + 0x800_000;
+        static GATHERED: AtomicBool = AtomicBool::new(false);
+        fn read(c: &mut Cpu) -> view_limit::Matrix {
+            std::array::from_fn(|row| {
+                std::array::from_fn(|k| {
+                    let at = GFX + WORLD_TO_CLIP + (16 * row + 4 * k) as u32;
+                    f32::from_bits(c.bus.read32(at))
+                })
+            })
+        }
+        fn game(c: &mut Cpu) {
+            let m = read(c);
+            assert!(view_limit::fits(c, ROOTS, &m));
+            GATHERED.store(true, Ordering::Relaxed);
+        }
+        PREV_GATHER.set_for_host(game);
+        let mut c = world(13);
+        let far = OWN * 10.0;
+        c.g[reg::GP][0] = GAME_GP as u64;
+        c.g[reg::A0 + 1][0] = ROOTS as u64;
+        c.bus.write32(GAME_GP - GRAPHICS, GFX);
+        c.bus.write32(GFX + VIEW_FAR, far.to_bits());
+        c.bus.write32(GFX + VIEW_NEAR, NEAR.to_bits());
+        for (row, words) in view(far).iter().enumerate() {
+            for (k, v) in words.iter().enumerate() {
+                let at = GFX + WORLD_TO_CLIP + (16 * row + 4 * k) as u32;
+                c.bus.write32(at, v.to_bits());
+            }
+        }
+        FAR_PLANES
+            .lock()
+            .unwrap()
+            .push((0x10, far.to_bits(), OWN.to_bits()));
+        assert!(!view_limit::fits(&mut c, ROOTS, &view(far)));
+        gather_visible(&mut c);
+        assert!(GATHERED.swap(false, Ordering::Relaxed));
+        assert_eq!(read(&mut c), view(far));
+
+        // The same for a view that is only wider: its own far plane gives way.
+        FAR_PLANES.lock().unwrap().clear();
+        assert!(set_wide_view(Some(far.to_bits())));
+        gather_visible(&mut c);
+        set_wide_view(None);
+        assert!(GATHERED.load(Ordering::Relaxed));
+        assert_eq!(read(&mut c), view(far));
     }
 
     /// A scene whose fine patches grow with the square of the factor: the

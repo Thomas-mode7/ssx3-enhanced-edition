@@ -36,6 +36,32 @@ pub enum DjLanguage {
     Fr,
 }
 
+/// The lens of Free Solo's view from the head.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Lens {
+    #[default]
+    Natural,
+    Wide,
+    Fisheye,
+}
+
+impl Lens {
+    pub const ALL: [(Lens, &str); 3] = [
+        (Lens::Natural, "Naturel"),
+        (Lens::Wide, "Grand angle"),
+        (Lens::Fisheye, "Fish-eye"),
+    ];
+
+    pub fn next(self) -> Lens {
+        match self {
+            Lens::Natural => Lens::Wide,
+            Lens::Wide => Lens::Fisheye,
+            Lens::Fisheye => Lens::Natural,
+        }
+    }
+}
+
 section! {
     /// `controls.rs`: on unless switched off.
     Controls {
@@ -85,13 +111,99 @@ section! {
 }
 
 section! {
+    /// `free_solo_scenery.rs`: the families of scenery Free Solo removes.
+    SceneryFamilies {
+        neons: bool = true,
+        /// The gates events start from, and the posts that show the way.
+        start_gates: bool = true,
+        signposts: bool = true,
+        /// The columns of light where challenges start.
+        beams: bool = true,
+        spotlights: bool = true,
+        signs: bool = true,
+        arches: bool = true,
+        fireworks: bool = true,
+        flags: bool = true,
+        crowd: bool = true,
+        markings: bool = true,
+        /// Spotlights and signs: also what riders can hit.
+        solid_show: bool = true,
+        /// The start gates: the same.
+        solid_gates: bool = false,
+        /// The other families: the same.
+        solid_too: bool = false,
+    }
+}
+
+section! {
     /// `free_solo.rs`.
     FreeSolo {
         enabled: bool = false,
+        /// Ask where to start when the ride begins.
+        ask_start: bool = true,
         minimal_hud: bool = true,
-        first_person: bool = false,
+        remove: SceneryFamilies = SceneryFamilies::default(),
+        /// More scenery to remove, by name.
+        hide_names: Vec<String> = Vec::new(),
+        /// Colour taken out of the snow, and of the lights, signs and fences
+        /// left in sight (0: the game's, 1: grey).
+        calm_snow: f32 = 0.5,
+        calm_lights: f32 = 0.7,
+        /// Spins and flips at `spin_speed` times the game's (Legacy: 1).
+        slow_spins: bool = true,
+        spin_speed: f32 = 0.5,
+        /// The boost meter fills by itself (Legacy: with tricks alone), from
+        /// empty to full in `boost_fill` seconds.
+        boost_refill: bool = true,
+        boost_fill: f32 = 20.0,
         horizon_lock: bool = true,
         smoothing: f32 = 0.5,
+        /// The right stick's sides turn the head in that view.
+        free_look: bool = true,
+        /// The left stick's up and down tilt it, on top of what they do in
+        /// the game; degrees each way.
+        left_stick_nod: bool = true,
+        nod_range: f32 = 30.0,
+        nod_inverted: bool = false,
+        /// Degrees to each side before the upper body turns.
+        neck_limit: f32 = 80.0,
+        /// 0: the view spins and flips with the rider; 1: not at all.
+        /// (Before, `spin_horizon`, which began near 1.)
+        steady_spins: f32 = 0.0,
+        /// The rider's own head is not drawn in that view.
+        hide_head: bool = true,
+        knees: f32 = 1.0,
+        /// The strength of each sensation; 0 is none.
+        lean: f32 = 1.0,
+        landings: f32 = 1.0,
+        breathing: f32 = 1.0,
+        vibration: f32 = 1.0,
+        speed_fov: f32 = 1.0,
+        lens: Lens = Lens::Natural,
+        /// How strong the wide and fish-eye lenses are.
+        lens_strength: f32 = 1.0,
+        /// Holding L3 in that view goes to the next lens (Legacy: F2 only).
+        lens_on_hold: bool = true,
+    }
+}
+
+impl FreeSolo {
+    /// The view's settings as they came; the rest stays.
+    pub fn reset_view(&mut self) {
+        *self = FreeSolo {
+            enabled: self.enabled,
+            ask_start: self.ask_start,
+            minimal_hud: self.minimal_hud,
+            remove: self.remove.clone(),
+            hide_names: std::mem::take(&mut self.hide_names),
+            calm_snow: self.calm_snow,
+            calm_lights: self.calm_lights,
+            slow_spins: self.slow_spins,
+            spin_speed: self.spin_speed,
+            boost_refill: self.boost_refill,
+            boost_fill: self.boost_fill,
+            ..FreeSolo::default()
+        };
     }
 }
 
@@ -155,7 +267,26 @@ impl ModsConfig {
         clamp(&mut g.fog_density, FOG_RANGE, 1.0);
         clamp(&mut g.lod_distance_multiplier, DISTANCE_RANGE, 1.0);
         clamp(&mut g.z_far_multiplier, DISTANCE_RANGE, 1.0);
-        clamp(&mut self.free_solo.smoothing, 0.0..=1.0, 0.5);
+        let f = &mut self.free_solo;
+        clamp(&mut f.smoothing, 0.0..=1.0, 0.5);
+        clamp(&mut f.neck_limit, 30.0..=90.0, 80.0);
+        clamp(&mut f.steady_spins, 0.0..=1.0, 0.0);
+        clamp(&mut f.nod_range, 10.0..=50.0, 30.0);
+        clamp(&mut f.spin_speed, 0.25..=1.0, 0.5);
+        clamp(&mut f.calm_snow, 0.0..=1.0, 0.5);
+        clamp(&mut f.calm_lights, 0.0..=1.0, 0.7);
+        clamp(&mut f.boost_fill, 5.0..=60.0, 20.0);
+        clamp(&mut f.lens_strength, 0.0..=1.0, 1.0);
+        clamp(&mut f.knees, 0.0..=1.0, 1.0);
+        for strength in [
+            &mut f.lean,
+            &mut f.landings,
+            &mut f.breathing,
+            &mut f.vibration,
+            &mut f.speed_fov,
+        ] {
+            clamp(strength, 0.0..=2.0, 1.0);
+        }
         let v = &mut self.combo_vfx;
         for at in [&mut v.hands_at, &mut v.head_at, &mut v.board_at] {
             *at = (*at).clamp(2, 99);
