@@ -1,7 +1,7 @@
 # Free Cam
 
-As of 2027-01-01. Step 1 (photo mode) is coded, from the code only: not tried in game yet. Steps 2 and 3
-are not coded.
+As of 2027-01-01. Steps 1 (photo mode) and 2 (stroll) are coded, from the code only: not tried in
+game yet. Step 3 is not coded.
 
 ## Photo mode (`crates/ssx3/src/mods/free_cam.rs`, `qol.photo_mode`, on by default)
 
@@ -22,6 +22,22 @@ R3 nor sticks.
 - **Menu and HUD**: `UIEngine_Render` 0x397df8 is skipped while flying, and runs again if the game draws
   without updating (a load screen).
 - **Pad**: the game sees nothing while flying; a button held at the end stays unseen until released.
+
+## Stroll: Triangle while flying, in free ride
+
+Triangle lets the mountain live or freezes it again; refused during an event or a challenge. The riders are
+held throughout, and there is no distance limit. `live()` repeats the game's own frame (`gmu_simulate`), in
+its order, with only: process priorities 1 (world objects), 2 (snowfall, flags, splashes) and 3 (visual
+effects), both crowds, the particles, and the world's sounds placed at the camera. Left out: the riders, their
+effects (priority 6), the statistics (4) and the scripts, which could start a scene or a challenge.
+Sounds and music come back with `SSXAudioSystem_ResumeGameAudio` 0x289bb8 and are paused again on return.
+
+To check in game: what moves and what does not; no board sound left looping while the rider is held; menu
+sound and music as usual after Circle, then after resuming; a replay made after a stroll (the scenery moved
+while the riders did not).
+
+The view from the head's lens effects (fish-eye) must not apply here: with the manual camera,
+`GameCamera::controller` is not `chase_controller`, which is the test the head view already makes.
 
 `GameModule_UpdatePauseAndUI` 0x244b48 looks like the right hook but nothing calls it: `GameModule_Update`
 has its own copy of that code. Quick save was on it and could not have worked; it is on 0x2306b8 now.
@@ -58,7 +74,6 @@ Limits: no collision, so the camera passes through the snow and the scenery.
 ## Proposal
 
 1. **Photo, in the pause menu, everywhere**: coded, see above.
-2. **Stroll, in Free Solo.** Same controls, Triangle lets the mountain live (snow, crowd, sounds, music)
-   while the rider is held in place. No distance limit. Circle returns to the rider.
+2. **Stroll, in free ride and so in Free Solo**: coded, see above.
 3. **Filming a descent**, later: one cannot ride and hold the camera. The game's replay is the place for
    it; what its data allows is still to be studied.

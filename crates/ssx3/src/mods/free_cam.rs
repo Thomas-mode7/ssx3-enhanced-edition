@@ -3,6 +3,9 @@
 //! it, Circle goes back to the menu. The world stays frozen; the menu and the
 //! HUD are hidden, and the game sees neither buttons nor sticks meanwhile.
 //!
+//! In free ride, Triangle lets the mountain live (snowfall, flags, moving
+//! scenery, crowd, sounds, music) while the riders and the scripts stay held.
+//!
 //! The view is the game's own manual camera (left from its development), so
 //! that the far plane, the fog and the loading of the world follow it as they
 //! follow the chase camera. Only its pad reading is replaced.
@@ -47,6 +50,31 @@ const HEADING: u32 = 0x34;
 /// The chase controller's target.
 const CHASE_TARGET: u32 = 0x20;
 
+/// `SSXAudioSystem_GetInstance()`, `..._PauseGameAudio(audio)`,
+/// `..._ResumeGameAudio(audio)`, `..._StopRiderLoops(audio)`.
+const AUDIO: u32 = 0x0028_b180;
+const PAUSE_AUDIO: u32 = 0x0028_9b70;
+const RESUME_AUDIO: u32 = 0x0028_9bb8;
+const STOP_RIDER_LOOPS: u32 = 0x0029_ed18;
+/// `ProcessList_UpdatePriority(list, priority)`, `..._PostUpdatePriority`,
+/// `..._MergePending`, and the game's list, from `gp`.
+const UPDATE_PROCESSES: u32 = 0x0035_4f98;
+const POST_UPDATE_PROCESSES: u32 = 0x0035_5028;
+const MERGE_PROCESSES: u32 = 0x0035_4c98;
+const PROCESS_LIST: u32 = 0x2898;
+/// The priorities that live without the riders: the objects of the world;
+/// snowfall, flags and splashes; visual effects. Not 4 (the statistics) nor 6
+/// (the riders' effects).
+const WORLD_OBJECTS: u32 = 1;
+const WEATHER: u32 = 2;
+const EFFECTS: u32 = 3;
+const UPDATE_CROWD_2D: u32 = 0x0022_94c8;
+const UPDATE_CROWD_3D: u32 = 0x0034_40c8;
+const UPDATE_PARTICLES: u32 = 0x0035_7bf8;
+/// `cWorldSound_Update(sounds, listener, view)`, and the camera's eye.
+const UPDATE_WORLD_SOUND: u32 = 0x002b_7848;
+const EYE: u32 = 0x20;
+
 // The pad's buttons (libpad bits).
 const L3: u16 = 1 << 1;
 const R3: u16 = 1 << 2;
@@ -56,6 +84,7 @@ const L2: u16 = 1 << 8;
 const R2: u16 = 1 << 9;
 const L1: u16 = 1 << 10;
 const R1: u16 = 1 << 11;
+const TRIANGLE: u16 = 1 << 12;
 const CIRCLE: u16 = 1 << 13;
 const SQUARE: u16 = 1 << 15;
 const CENTRE: [u8; 4] = [0x80; 4];
@@ -171,7 +200,10 @@ struct Flight {
     /// The field of view at zoom 1.
     fov: f32,
     pose: Pose,
+    /// None in free ride, where the mountain may also live.
     leash: Option<[f32; 3]>,
+    /// The mountain lives.
+    live: bool,
 }
 
 /// What the front end and the game's frame tell each other.
@@ -186,6 +218,8 @@ struct Link {
     chord: bool,
     /// Circle, or the game went elsewhere: the next game frame ends it.
     leave: bool,
+    /// Triangle: the mountain lives, or freezes again.
+    toggle: bool,
 }
 
 static LINK: Mutex<Link> = Mutex::new(Link::new());
@@ -215,6 +249,7 @@ impl Link {
             r3_held: false,
             chord: false,
             leave: false,
+            toggle: false,
         }
     }
 
@@ -244,6 +279,7 @@ impl Link {
             self.leave = true;
             self.stale = u16::MAX;
         }
+        self.toggle |= pressed & TRIANGLE != 0;
         (*buttons, *sticks) = (0, CENTRE);
         pressed & SQUARE != 0
     }
@@ -252,7 +288,7 @@ impl Link {
         self.flight = Some(flight);
         self.pad = Pad::IDLE;
         self.stale = u16::MAX;
-        self.leave = false;
+        (self.leave, self.toggle) = (false, false);
     }
 
     fn end(&mut self) -> Option<Flight> {
@@ -298,13 +334,14 @@ fn game_update(c: &mut Cpu) {
 
 /// Begin, move or end the flight, before the game's own frame.
 fn frame(c: &mut Cpu, game: u32) -> Result<(), Unwound> {
-    let (asked, flight, pad, leave) = {
+    let (asked, flight, pad, leave, toggle) = {
         let mut l = lock(&LINK);
         let asked = std::mem::take(&mut l.asked);
-        (asked, l.flight, l.pad, l.leave)
+        let toggle = std::mem::take(&mut l.toggle);
+        (asked, l.flight, l.pad, l.leave, toggle)
     };
-    let allowed = config::active(|c| c.qol.photo_mode).unwrap_or(false)
-        && gcall(c, IS_PAUSE_MENU_OPEN, [])? != 0;
+    let paused = gcall(c, IS_PAUSE_MENU_OPEN, [])? != 0;
+    let allowed = paused && config::active(|c| c.qol.photo_mode).unwrap_or(false);
     let views = c.read_object::<GameModule, _>(game, |g| g.view_man);
     let Some(mut f) = flight else {
         if asked && allowed {
@@ -324,20 +361,69 @@ fn frame(c: &mut Cpu, game: u32) -> Result<(), Unwound> {
     };
     if leave || !allowed || !same {
         lock(&LINK).end();
+        // (A menu that closed has given the sound back already.)
+        if f.live && paused {
+            set_sound(c, false)?;
+        }
         if same {
             land(c, &f);
             gcall(c, UPDATE_CAMERAS, [views])?;
         }
         return Ok(());
     }
+    if toggle && f.leash.is_none() {
+        f.live = !f.live;
+        set_sound(c, f.live)?;
+    }
     // The game waits for the world around the camera: do not outrun it.
-    if c.read_object::<GameCamera, _>(f.camera, |g| g.stream_ready) != 0 {
+    let ready = c.read_object::<GameCamera, _>(f.camera, |g| g.stream_ready) != 0;
+    if ready {
         f.pose = f.pose.moved(pad, ssx3_game_base::tick::dt(c), f.leash);
-        if let Some(now) = lock(&LINK).flight.as_mut() {
-            now.pose = f.pose;
-        }
+    }
+    if let Some(now) = lock(&LINK).flight.as_mut() {
+        (now.pose, now.live) = (f.pose, f.live);
     }
     gcall(c, UPDATE_CAMERAS, [views])?;
+    if ready && f.live {
+        live(c, game, f.camera)?;
+    }
+    Ok(())
+}
+
+/// The sounds and the music of the ride, which the pause menu stopped.
+fn set_sound(c: &mut Cpu, on: bool) -> Result<(), Unwound> {
+    let audio = gcall(c, AUDIO, [])?;
+    if on {
+        gcall(c, RESUME_AUDIO, [audio])?;
+        gcall(c, STOP_RIDER_LOOPS, [audio])?;
+    } else {
+        gcall(c, PAUSE_AUDIO, [audio])?;
+    }
+    Ok(())
+}
+
+/// One frame of the mountain: the game's own (`gmu_simulate` in
+/// `gameload_2.rs`, in its order) without the riders, their effects, the
+/// scripts and the statistics.
+fn live(c: &mut Cpu, game: u32, camera: u32) -> Result<(), Unwound> {
+    let list = (c.g[GP][0] as u32).wrapping_add(PROCESS_LIST);
+    gcall(c, UPDATE_PROCESSES, [list, WORLD_OBJECTS])?;
+    gcall(c, POST_UPDATE_PROCESSES, [list, WORLD_OBJECTS])?;
+    gcall(c, UPDATE_PROCESSES, [list, WEATHER])?;
+    gcall(c, UPDATE_PROCESSES, [list, EFFECTS])?;
+    let (crowd_2d, crowd_3d, particles, sounds) = c.read_object::<GameModule, _>(game, |g| {
+        (
+            g.crowd_man_2d,
+            g.crowd_man_3d,
+            g.multi_particle_man,
+            g.world_sound,
+        )
+    });
+    gcall(c, UPDATE_CROWD_2D, [crowd_2d])?;
+    gcall(c, UPDATE_CROWD_3D, [crowd_3d])?;
+    gcall(c, UPDATE_PARTICLES, [particles])?;
+    gcall(c, MERGE_PROCESSES, [list, WORLD_OBJECTS])?;
+    gcall(c, UPDATE_WORLD_SOUND, [sounds, camera + EYE, 0])?;
     Ok(())
 }
 
@@ -390,6 +476,7 @@ fn take_off(c: &mut Cpu, game: u32, views: u32) -> Result<Option<Flight>, Unwoun
         fov: f32::from_bits(fov),
         pose,
         leash,
+        live: false,
     }))
 }
 
@@ -499,6 +586,7 @@ mod tests {
             fov: 2.0,
             pose: START,
             leash: None,
+            live: false,
         }
     }
 
@@ -546,6 +634,41 @@ mod tests {
             feed(&mut l, &[CIRCLE, CIRCLE | UP, 0, CIRCLE]).0,
             [0, UP, 0, CIRCLE]
         );
+    }
+
+    #[test]
+    fn triangle_is_kept_for_the_next_frame_of_a_flight_only() {
+        let mut l = Link::new();
+        assert_eq!(feed(&mut l, &[TRIANGLE, 0]).0, [TRIANGLE, 0]);
+        assert!(!l.toggle);
+        l.begin(flight(0));
+        feed(&mut l, &[0, TRIANGLE, TRIANGLE]);
+        assert!(std::mem::take(&mut l.toggle));
+        feed(&mut l, &[TRIANGLE, 0]);
+        assert!(!l.toggle, "once per press");
+    }
+
+    #[test]
+    fn every_game_function_used_is_installed() {
+        use ssx3_engine::ssx3_plugin::Slots;
+        for f in [
+            UPDATE_CAMERAS,
+            SET_CONTROLLER,
+            AUDIO,
+            PAUSE_AUDIO,
+            RESUME_AUDIO,
+            STOP_RIDER_LOOPS,
+            UPDATE_PROCESSES,
+            POST_UPDATE_PROCESSES,
+            MERGE_PROCESSES,
+            UPDATE_CROWD_2D,
+            UPDATE_CROWD_3D,
+            UPDATE_PARTICLES,
+            UPDATE_WORLD_SOUND,
+        ] {
+            let slot = ssx3_game::plugin_host::GameSlots.get(f);
+            assert!(slot.is_some(), "{f:#x}");
+        }
     }
 
     #[test]

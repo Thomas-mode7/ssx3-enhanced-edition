@@ -61,7 +61,8 @@ fn ui(ui: &mut egui::Ui, c: &mut ModsConfig) {
         egui::RichText::new(
             "Sticks : bouger et regarder. R2 / L2 : monter et descendre. R1 / L1 : vite et \
              lentement. Haut / bas : zoom. Carré : photo (dossier « photos » des sauvegardes). \
-             Rond : retour. En épreuve, 100 m autour du rider.",
+             Rond : retour. En épreuve, 100 m autour du rider. En balade libre, Triangle \
+             relance la neige, les sons et la musique.",
         )
         .weak(),
     );
