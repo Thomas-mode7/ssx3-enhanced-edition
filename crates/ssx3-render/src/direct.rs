@@ -15,7 +15,7 @@
 //! published ([`take`]).
 
 use std::sync::Mutex;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 
 use crate::vif::VifRegs;
 
@@ -152,6 +152,8 @@ pub struct Recorded {
     pub end: u32,
     pub first_tag: u128,
     pub cmd: Cmd,
+    /// Drawn with calmer colours ([`set_muted`]).
+    pub muted: bool,
 }
 
 /// Where the 2D draws recorded while it is set ([`set_x_map`]) go
@@ -483,9 +485,31 @@ pub fn active() -> bool {
     ACTIVE.load(Ordering::Relaxed)
 }
 
+static MUTED: AtomicBool = AtomicBool::new(false);
+/// How much colour is taken out, `f32` bits: the terrain, muted draws.
+static NEUTRAL: [AtomicU32; 2] = [const { AtomicU32::new(0) }; 2];
+
+/// Mark the captures recorded from now on for calmer colours (game thread);
+/// whether they were.
+pub fn set_muted(on: bool) -> bool {
+    MUTED.swap(on, Ordering::Relaxed)
+}
+
+/// How much colour the renderer takes out of the terrain and what lies on
+/// it, and of the draws of [`set_muted`] (0: as drawn, 1: grey).
+pub fn set_neutral(terrain: f32, muted: f32) {
+    NEUTRAL[0].store(terrain.to_bits(), Ordering::Relaxed);
+    NEUTRAL[1].store(muted.to_bits(), Ordering::Relaxed);
+}
+
+pub fn neutral() -> [f32; 2] {
+    [0, 1].map(|i| f32::from_bits(NEUTRAL[i].load(Ordering::Relaxed)))
+}
+
 /// Record a capture (game thread).
 pub fn record(mut r: Recorded) {
     if active() {
+        r.muted = MUTED.load(Ordering::Relaxed);
         if X_MAPPED.load(Ordering::Relaxed) {
             let map = *X_MAP.lock().unwrap();
             if let Some(map) = map {
@@ -615,6 +639,7 @@ pub fn decode(b: &[u8]) -> Option<Vec<Recorded>> {
     for _ in 0..n {
         let (start, end, first_tag) = (r.u32()?, r.u32()?, r.u128()?);
         list.push(Recorded {
+            muted: false,
             start,
             end,
             first_tag,
@@ -1171,6 +1196,7 @@ mod tests {
     #[test]
     fn a_boxed_map_marks_its_captures_in_the_menu() {
         let r = |start: u32| Recorded {
+            muted: false,
             start,
             end: start + 0x40,
             first_tag: 0,
@@ -1227,6 +1253,7 @@ mod tests {
     fn encode_decode_round_trip() {
         let list = vec![
             Recorded {
+                muted: false,
                 start: 0x10_0000,
                 end: 0x10_0400,
                 first_tag: 7 << 100 | 3,
@@ -1237,6 +1264,7 @@ mod tests {
                 },
             },
             Recorded {
+                muted: false,
                 start: 0x10_0410,
                 end: 0x10_0500,
                 first_tag: 9,
@@ -1247,6 +1275,7 @@ mod tests {
                 },
             },
             Recorded {
+                muted: false,
                 start: 0x10_0500,
                 end: 0x10_0600,
                 first_tag: 3,
@@ -1256,6 +1285,7 @@ mod tests {
                 },
             },
             Recorded {
+                muted: false,
                 start: 0x10_0700,
                 end: 0x10_0800,
                 first_tag: 4,

@@ -18,6 +18,7 @@ pub(super) fn record_link(previous_end: u32, start: u32) -> bool {
     }
     let at = previous_end & 0x0fff_ffff;
     direct::record(Recorded {
+        muted: false,
         start: at,
         end: at,
         first_tag: 0,
@@ -101,6 +102,7 @@ mod link_tests {
         assert_eq!(
             linked.links,
             [Recorded {
+                muted: false,
                 start: PREVIOUS,
                 end: PREVIOUS,
                 first_tag: 0,

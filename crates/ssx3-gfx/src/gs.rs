@@ -131,6 +131,8 @@ pub struct Tag {
     pub boxed: bool,
     /// Of those, one cut only at the box's right edge (`Menu::open_left`).
     pub open_left: bool,
+    /// Scenery drawn with calmer colours (`Recorded::muted`).
+    pub muted: bool,
 }
 
 /// A batch of GPU-computed vertices: one call's triangle list.

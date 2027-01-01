@@ -35,7 +35,8 @@ struct Batch {
     lod_bias: f32,
     // Game seconds (animated effects: flag 2048 snow glints).
     time: f32,
-    pad0: f32,
+    // How much colour is taken out (0: none, 1: grey).
+    neutral: f32,
     pad1: f32,
     pad2: f32,
 }
@@ -182,6 +183,16 @@ fn lit_linear(c: vec3<f32>, l: vec3<f32>) -> vec3<f32> {
 
 const COL_EPS: f32 = 0.01;
 
+// Calmer colours, as bright: the same of each layer of the terrain is the
+// same of their blend.
+fn calm(rgb: vec3<f32>) -> vec3<f32> {
+    if (b.neutral <= 0.0) {
+        return rgb;
+    }
+    let grey = vec3<f32>(dot(rgb, vec3<f32>(0.299, 0.587, 0.114)));
+    return floor(mix(rgb, grey, b.neutral) + 0.5);
+}
+
 fn shade(v: VOut) -> vec4<f32> {
     let flags = b_flags();
     let side = b_side();
@@ -233,6 +244,7 @@ fn shade(v: VOut) -> vec4<f32> {
         rgb = min(rgb, vec3<f32>(255.0));
         a = min(a, 255.0);
     }
+    rgb = calm(rgb);
     if ((flags & 2048u) != 0u) {
         rgb = sparkle(rgb, v);
     }

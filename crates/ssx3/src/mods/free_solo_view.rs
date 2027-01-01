@@ -14,11 +14,13 @@ type Quat = [f32; 4];
 pub const UP: V3 = [0.0, 0.0, 1.0];
 const GRAVITY: f32 = 981.0;
 /// From the head bone to the eyes, in units (cm).
-const EYES_FORWARD: f32 = 35.0;
-const EYES_UP: f32 = 8.0;
+const EYES_FORWARD: f32 = 12.0;
+const EYES_UP: f32 = 10.0;
+/// The most the knees, the springs and the smoothing take the eyes away from
+/// the rider's own head: past it the body would come apart from the view.
+const AWAY: f32 = 12.0;
 /// The eyes stay this far above the snow. Nothing nearer than `NEAR` is
 /// drawn: with the game's 30 the snow was cut open at the foot of the picture.
-/// (The eyes are further ahead to make up for it: the head stays unseen.)
 const EYES_LOWEST: f32 = 35.0;
 pub const NEAR: f32 = 10.0;
 /// Below this speed (units a second) the board gives the heading.
@@ -36,9 +38,8 @@ const LONGEST_FRAME: f32 = 0.1;
 const KNEES: f32 = 9.0;
 const KNEES_GIVE: f32 = 25.0;
 
-/// What the upper body adds past the neck, and how far up and down.
+/// What the upper body adds past the neck.
 const TORSO: f32 = 50.0 * PI / 180.0;
-const NOD: f32 = 50.0 * PI / 180.0;
 /// Looking up or down, the whole view stops short of the vertical.
 const HIGHEST: f32 = 80.0 * PI / 180.0;
 
@@ -198,6 +199,8 @@ pub struct Body {
     /// Along the board, and out of it.
     pub forward: V3,
     pub up: V3,
+    /// The same two of the body as it is drawn: with its spins and flips.
+    pub pose: [V3; 2],
     pub ground: V3,
     pub motion: Motion,
     /// The speed the last landing hit the snow at.
@@ -213,6 +216,8 @@ impl Body {
                 self.velocity,
                 self.forward,
                 self.up,
+                self.pose[0],
+                self.pose[1],
                 self.ground,
             ]
             .iter()
@@ -220,10 +225,11 @@ impl Body {
             .all(|v| v.is_finite())
     }
 
-    /// The board's axes, square to each other.
+    /// The body's axes, square to each other.
     fn frame(&self) -> [V3; 3] {
-        let f = unit(self.forward).unwrap_or([0.0, 1.0, 0.0]);
-        let l = unit(cross(self.up, f)).unwrap_or([1.0, 0.0, 0.0]);
+        let [f, up] = self.pose;
+        let f = unit(f).unwrap_or([0.0, 1.0, 0.0]);
+        let l = unit(cross(up, f)).unwrap_or([1.0, 0.0, 0.0]);
         [f, l, cross(f, l)]
     }
 }
@@ -287,7 +293,7 @@ impl View {
     fn heading(last: Option<V3>, b: &Body, locked: bool) -> V3 {
         let board = unit(b.forward).unwrap_or([0.0, 1.0, 0.0]);
         if !locked {
-            return board;
+            return unit(b.pose[0]).unwrap_or(board);
         }
         let heading = if length(b.velocity) > SLOW {
             unit(b.velocity).unwrap_or(board)
@@ -329,7 +335,7 @@ impl View {
         if f.horizon_lock {
             UP
         } else {
-            unit(b.up).unwrap_or(UP)
+            unit(b.pose[1]).unwrap_or(UP)
         }
     }
 
@@ -388,10 +394,10 @@ impl View {
         }
 
         let flying = |m: Motion| m == Motion::Air;
-        let free = 1.0 - f.spin_horizon;
+        let free = 1.0 - f.steady_spins;
         let mut settle = 4.0;
         if flying(b.motion) && flying(last.body.motion) {
-            settle *= f.spin_horizon;
+            settle *= f.steady_spins;
             if let Some((axis, angle)) = turned(&last.frame, &self.frame) {
                 self.spin = q_mul(q_around(axis, angle * free), self.spin);
             }
@@ -410,7 +416,8 @@ impl View {
         let neck = side.clamp(-limit, limit);
         self.neck.go(neck, 10.0, 1.0, dt);
         self.torso.go(side - neck, 3.5, 1.0, dt);
-        self.nod.go(look[1] * NOD, 10.0, 1.0, dt);
+        self.nod
+            .go(look[1] * f.nod_range.to_radians(), 10.0, 1.0, dt);
     }
 
     fn feel(&mut self, last: &View, dt: f32) {
@@ -507,6 +514,10 @@ impl View {
         let ahead = unit([self.forward[0], self.forward[1], 0.0]).unwrap_or([0.0, 1.0, 0.0]);
         eye = add(eye, cross(UP, ahead), self.sway[0].at * f.lean);
         eye = add(eye, ahead, self.sway[1].at * f.lean);
+        let away = add(eye, b.head, -1.0);
+        if let Some(way) = unit(away) {
+            eye = add(b.head, way, AWAY * (length(away) / AWAY).tanh());
+        }
         eye = add(add(eye, axes[0], EYES_FORWARD), axes[2], EYES_UP);
         if matches!(b.motion, Motion::Snow | Motion::Fall)
             && let Some(ground) = unit(b.ground)
@@ -533,6 +544,7 @@ mod tests {
             velocity,
             forward: [0.0, 1.0, 0.0],
             up: UP,
+            pose: [[0.0, 1.0, 0.0], UP],
             ground: UP,
             motion: Motion::Snow,
             landing: 0.0,
@@ -591,7 +603,7 @@ mod tests {
             ..f.clone()
         };
         let mut tilted = riding([0.0; 3]);
-        tilted.up = [0.6, 0.0, 0.8];
+        tilted.pose[1] = [0.6, 0.0, 0.8];
         let free_view = View::next(None, 1, &tilted, &free, [0.0; 2], 1.0 / 60.0);
         assert!(near(free_view.shot(&free).axes[2], [0.6, 0.0, 0.8]));
     }
@@ -666,7 +678,7 @@ mod tests {
         assert!((degrees(end[0], [0.0, 1.0, 0.0]) - 130.0).abs() < 0.5);
         assert!(end[0][0] > 0.0, "stick right, view right");
         assert!(end[1][2].abs() < 1e-5, "level");
-        assert!(to([0.0, 1.0], 2.0).shot(&f).axes[0][2] > 0.7, "up is up");
+        assert!(to([0.0, 1.0], 2.0).shot(&f).axes[0][2] > 0.45, "up is up");
         // Never past the vertical, on the steepest slope.
         let down = ride(&f, 60, 2.0, [0.0, -1.0], |_| riding([0.0, 1000.0, -5000.0]));
         assert!(down.shot(&f).axes[2][2] > 0.15);
@@ -697,18 +709,18 @@ mod tests {
     }
 
     #[test]
-    fn a_spin_turns_the_view_a_little_and_a_steady_horizon_not_at_all() {
+    fn a_spin_turns_the_view_and_a_steady_horizon_does_not() {
         // One turn and a half in the air, then the snow.
         let spin = |t: f32| {
             let (s, c) = (t.min(1.0) * 1.5 * TAU).sin_cos();
             let mut b = riding([0.0, 2000.0, 0.0]);
-            b.forward = [s, c, 0.0];
+            b.pose[0] = [s, c, 0.0];
             b.motion = if t <= 1.0 { Motion::Air } else { Motion::Snow };
             b
         };
         let off = |steady: f32, seconds: f32| {
             let f = FreeSolo {
-                spin_horizon: steady,
+                steady_spins: steady,
                 ..bare()
             };
             let axes = ride(&f, 60, seconds, [0.0; 2], spin).shot(&f).axes;
@@ -719,6 +731,35 @@ mod tests {
         assert!((5.0..45.0).contains(&some), "{some}");
         assert!((off(0.0, 1.0) - 180.0).abs() < 1.0, "with the body");
         assert!(off(0.0, 3.0) < 2.0, "back ahead on the snow");
+        assert!((off(FreeSolo::default().steady_spins, 1.0) - 180.0).abs() < 1.0);
+    }
+
+    #[test]
+    fn a_flip_goes_over_with_the_rider_and_the_eyes_stay_on_the_head() {
+        let f = FreeSolo {
+            smoothing: 0.5,
+            knees: 1.0,
+            landings: 1.0,
+            ..bare()
+        };
+        // One flip forward in a second, the head 150 above the board.
+        let flip = |t: f32| {
+            let (s, c) = (t * TAU).sin_cos();
+            let mut b = riding([0.0, 2000.0, 0.0]);
+            b.pose = [[0.0, c, -s], [0.0, s, c]];
+            b.head = add(b.position, b.pose[1], 150.0);
+            b.motion = Motion::Air;
+            b
+        };
+        let half = ride(&f, 60, 0.5, [0.0; 2], flip).shot(&f);
+        assert!(half.axes[2][2] < -0.99, "upside down");
+        for i in 1..60 {
+            let t = i as f32 / 60.0;
+            let shot = ride(&f, 60, t, [0.0; 2], flip).shot(&f);
+            let eyes = add(shot.eye, shot.axes[0], -EYES_FORWARD);
+            let eyes = add(eyes, shot.axes[2], -EYES_UP);
+            assert!(length(add(eyes, flip(t).head, -1.0)) <= AWAY + 1e-2);
+        }
     }
 
     #[test]

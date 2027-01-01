@@ -4,15 +4,16 @@
 //! removed from the world: what can be hit stays drawn unless asked for.
 //! Details: `docs/mods/free-solo.md`.
 
-use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::{Mutex, OnceLock};
 
-use ssx3_engine::ssx3_plugin::reg::{A0, A1};
+use ssx3_engine::ssx3_plugin::reg::{A0, A1, A2};
 use ssx3_engine::ssx3_plugin::{Cpu, HookError, Hooks, Prev};
 use ssx3_game_base::obj_node::node_instance;
 use ssx3_render::chain::Mem;
+use ssx3_render::direct::set_muted;
 
 use super::config::SceneryFamilies;
 use super::free_solo::{in_metro_city, lock, skip};
@@ -25,13 +26,20 @@ const CROWD_SPRITES: u32 = 0x0022_9ba8;
 const CROWD_MODELS: u32 = 0x0034_4138;
 const PARTICLES_EMIT: u32 = 0x0035_8260;
 
-pub const POINTS: [HookPoint; 6] = [
+const OBJECT_TRIGGER: u32 = 0x0030_a060;
+const OBJECT_SCRIPT_3: u32 = 0x0030_a548;
+const OBJECT_SCRIPT_5: u32 = 0x0030_a688;
+
+pub const POINTS: [HookPoint; 9] = [
     at(DRAW_MODEL, "PS2GraphicsMan_v95"),
     at(OBJECT_RENDER, "ModObj_Render"),
     at(FLAGS_RENDER, "cFlagManager_Render"),
     at(CROWD_SPRITES, "CrowdMan2d_RenderSprites"),
     at(CROWD_MODELS, "CrowdMan3d_Render"),
     at(PARTICLES_EMIT, "MultiParticle_EmitAtInstances"),
+    at(OBJECT_TRIGGER, "WScriptMan_OnObjectTrigger"),
+    at(OBJECT_SCRIPT_3, "WScriptMan_RunObjScript3"),
+    at(OBJECT_SCRIPT_5, "WScriptMan_RunObjScript5"),
 ];
 
 pub fn install(h: &mut Hooks<'_>) -> Result<(), HookError> {
@@ -41,6 +49,9 @@ pub fn install(h: &mut Hooks<'_>) -> Result<(), HookError> {
     h.chain(CROWD_SPRITES, crowd_sprites, &PREV_SPRITES)?;
     h.chain(CROWD_MODELS, crowd_models, &PREV_CROWD)?;
     h.chain(PARTICLES_EMIT, particles_emit, &PREV_PARTICLES)?;
+    h.chain(OBJECT_TRIGGER, object_trigger, &PREV_TRIGGER)?;
+    h.chain(OBJECT_SCRIPT_3, object_script_3, &PREV_SCRIPT_3)?;
+    h.chain(OBJECT_SCRIPT_5, object_script_5, &PREV_SCRIPT_5)?;
     ssx3_render::world_casters::set_hidden_hook(casts_nothing);
     std::thread::spawn(|| {
         let _ = NAMES.set(read_names().map(Names::new));
@@ -50,26 +61,41 @@ pub fn install(h: &mut Hooks<'_>) -> Result<(), HookError> {
 
 // --- The families. ---
 
+/// What becomes of a family's solid things: hidden, they are still hit.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Solid {
+    /// In sight, unless `solid_too`.
+    Stays,
+    /// In sight, unless `solid_gates`.
+    Gates,
+    /// Hidden with `solid_show` (the settings' default).
+    Show,
+    /// Hidden: nothing stops anyone there.
+    Air,
+}
+
 pub struct Family {
     pub label: &'static str,
     pub switch: fn(&mut SceneryFamilies) -> &mut bool,
     /// Also marks the way in a challenge: drawn while one runs.
     guides: bool,
+    solid: Solid,
     /// Of [`kind`]s; `*`: anything.
     names: &'static [&'static str],
 }
 
-const SPOTLIGHTS: usize = 1;
-const SIGNS: usize = 2;
+const FIREWORKS: usize = 4;
 const FLAGS: usize = 5;
 const CROWD: usize = 6;
 const MARKINGS: usize = 7;
+const BEAMS: usize = 10;
 
-pub const FAMILIES: [Family; 8] = [
+pub const FAMILIES: [Family; 11] = [
     Family {
         label: "Néons",
         switch: |f| &mut f.neons,
         guides: false,
+        solid: Solid::Stays,
         names: &[
             "neontube*",
             "neon_eb*",
@@ -82,6 +108,7 @@ pub const FAMILIES: [Family; 8] = [
         label: "Projecteurs, lasers et flashs",
         switch: |f| &mut f.spotlights,
         guides: false,
+        solid: Solid::Show,
         names: &[
             "searchlight*",
             "l_spotlight*",
@@ -103,6 +130,7 @@ pub const FAMILIES: [Family; 8] = [
         label: "Enseignes et écrans",
         switch: |f| &mut f.signs,
         guides: false,
+        solid: Solid::Show,
         names: &[
             "billboard*",
             "animbillboard*",
@@ -131,6 +159,7 @@ pub const FAMILIES: [Family; 8] = [
         label: "Arches et portes",
         switch: |f| &mut f.arches,
         guides: true,
+        solid: Solid::Stays,
         names: &[
             "racegate*",
             "flg_racegate*",
@@ -139,13 +168,13 @@ pub const FAMILIES: [Family; 8] = [
             "checkpoint*",
             "finish_gate*",
             "challenge*gate*",
-            "bigchal*",
         ],
     },
     Family {
         label: "Feux d'artifice",
         switch: |f| &mut f.fireworks,
         guides: false,
+        solid: Solid::Stays,
         names: &[
             "seqpop*",
             "ezseqpop*",
@@ -164,12 +193,15 @@ pub const FAMILIES: [Family; 8] = [
             // (Not its trigger.)
             "botrocket",
             "brocket",
+            "dragonworks*",
+            "spintwin",
         ],
     },
     Family {
         label: "Drapeaux et fanions",
         switch: |f| &mut f.flags,
         guides: true,
+        solid: Solid::Stays,
         names: &[
             "flg_flag*",
             "flg_streamer*",
@@ -186,6 +218,7 @@ pub const FAMILIES: [Family; 8] = [
         label: "Public, tours et ballons",
         switch: |f| &mut f.crowd,
         guides: false,
+        solid: Solid::Stays,
         names: &[
             "crowdpod*",
             "crowd2d*",
@@ -211,6 +244,7 @@ pub const FAMILIES: [Family; 8] = [
         label: "Flèches et marquages",
         switch: |f| &mut f.markings,
         guides: true,
+        solid: Solid::Stays,
         names: &[
             "hs_arrow*",
             "pointa*",
@@ -222,12 +256,43 @@ pub const FAMILIES: [Family; 8] = [
             "bcarrow*",
         ],
     },
+    Family {
+        label: "Portiques de départ",
+        switch: |f| &mut f.start_gates,
+        guides: false,
+        solid: Solid::Gates,
+        names: &[
+            "startgate*",
+            "stagebg*",
+            "startdivider*",
+            "start_cp_*",
+            "column_s_eb*",
+            "column_s_sb*",
+        ],
+    },
+    Family {
+        label: "Panneaux de signalisation",
+        switch: |f| &mut f.signposts,
+        guides: false,
+        solid: Solid::Show,
+        names: &["hubsign*", "hs_metal_sqr*", "shortcut*"],
+    },
+    Family {
+        label: "Colonnes lumineuses de défi",
+        switch: |f| &mut f.beams,
+        guides: false,
+        solid: Solid::Air,
+        names: &["bigchal*"],
+    },
 ];
 
 /// Never hidden by a family: what lights the way, shows the edge, may be
 /// ridden, grows (`con_bboard`: conifers) or is not scenery.
 const KEPT: &[&str] = &[
-    "glass_tube*",
+    // Barriers and panes, asked for.
+    "*glass*",
+    "*fence*",
+    "crashbag*",
     "outbound*",
     "eventrailaddboard*",
     "con_bboard*",
@@ -311,20 +376,69 @@ pub(super) fn metro_city(rid: Rid) -> bool {
     matches!(rid & 0xff, 14 | 16)
 }
 
+/// What starts the fireworks and their sound as a rider goes by, and the
+/// timers between two bursts. (Rocks, trees, birds and trains have their own.)
+const FIREWORK_TRIGGERS: &[&str] = &[
+    "seqtrig",
+    "ezseqtrig",
+    "mzseqtrig",
+    "seqpoptrig",
+    "seqgushtrig",
+    "midfiretrig",
+    "startfiretrig",
+    "orangegushtrig",
+    "popflashtrig",
+    "minipoptrig",
+    "showertrig",
+    "spintwintrig",
+    "botrockettrig",
+    "triggerfire",
+    "triggerrockets",
+    "seqtimer",
+    "ezseqtimer",
+    "mzseqtimer",
+    "seqpoptimer",
+    "seqgushtimer",
+    "midfiretimer",
+    "startfiretimer",
+    "orangegushtimer",
+    "popflashtimer",
+    "timerfire",
+];
+
+/// Left in sight or not, drawn with calmer colours: the families, and these.
+const CALMED: &[&str] = &["*fence*", "glass_tube*", "doublerailglass*"];
+
 struct Names {
     /// The kind of each.
     all: HashMap<Rid, String>,
     families: HashMap<Rid, u8>,
+    /// The fireworks' triggers and timers.
+    firing: HashSet<Rid>,
+    calmed: HashSet<Rid>,
 }
 
 impl Names {
     fn new(all: HashMap<Rid, String>) -> Names {
+        let of = |what: &dyn Fn(&str) -> bool| -> HashSet<Rid> {
+            all.iter()
+                .filter(|(rid, name)| !metro_city(**rid) && what(name))
+                .map(|(rid, _)| *rid)
+                .collect()
+        };
+        let firing = of(&|n| any(FIREWORK_TRIGGERS, n));
+        let calmed = of(&|n| family(n).is_some() || any(CALMED, n));
         let families = all
             .iter()
             .filter(|(rid, _)| !metro_city(**rid))
             .filter_map(|(rid, name)| Some((*rid, family(name)? as u8)))
             .collect();
-        Names { all, families }
+        Names {
+            all,
+            families,
+            firing,
+            calmed,
+        }
     }
 }
 
@@ -475,6 +589,9 @@ fn parse(psm: &[u8], phm: &[u8]) -> Result<HashMap<Rid, String>, String> {
 static HIDDEN: AtomicU32 = AtomicU32::new(0);
 const SOLID_TOO: u32 = 1 << 30;
 const SOLID_SHOW: u32 = 1 << 29;
+const SOLID_GATES: u32 = 1 << 28;
+/// A challenge runs: its scripts are left alone.
+const CHALLENGE: u32 = 1 << 27;
 /// Free Solo is being played: what is drawn is noted for the overlay.
 const PLAYING: u32 = 1 << 31;
 
@@ -514,6 +631,12 @@ pub fn frame(now: Option<(&SceneryFamilies, &[String], bool, Sight)>) {
     }
     if families.solid_show {
         mask |= SOLID_SHOW;
+    }
+    if families.solid_gates {
+        mask |= SOLID_GATES;
+    }
+    if challenge {
+        mask |= CHALLENGE;
     }
     HIDDEN.store(mask, Ordering::Relaxed);
     if let Some(names) = names() {
@@ -576,11 +699,13 @@ fn hidden(rid: Rid, solid: bool, mask: u32) -> bool {
     n.families.get(&rid).is_some_and(|f| {
         // (Solid neons may be ridden like rails; nobody reaches a blimp.)
         let flies = || n.all.get(&rid).is_some_and(|k| any(&["blimp*"], k));
-        let for_show = (SPOTLIGHTS..=SIGNS).contains(&usize::from(*f)) || flies();
-        let although_solid = if for_show && !ON_THE_WAY.contains(&rid) {
-            SOLID_SHOW | SOLID_TOO
-        } else {
-            SOLID_TOO
+        let although_solid = match FAMILIES[usize::from(*f)].solid {
+            Solid::Air => PLAYING,
+            Solid::Gates => SOLID_GATES,
+            _ if ON_THE_WAY.contains(&rid) => SOLID_TOO,
+            Solid::Show => SOLID_SHOW | SOLID_TOO,
+            Solid::Stays if flies() => SOLID_SHOW | SOLID_TOO,
+            Solid::Stays => SOLID_TOO,
         };
         mask & 1 << f != 0 && (!solid || mask & although_solid != 0)
     })
@@ -621,7 +746,67 @@ fn draw_model(c: &mut Cpu) {
     if hides(c, instance, true) {
         skip(c);
     } else {
-        PREV_MODEL.call(c);
+        calmly(c, instance, &PREV_MODEL);
+    }
+}
+
+/// Draw what is left of the show in the calmer colours.
+fn calmly(c: &mut Cpu, instance: u32, prev: &Prev) {
+    let calm = HIDDEN.load(Ordering::Relaxed) != 0
+        && instance != 0
+        && names().is_some_and(|n| n.calmed.contains(&c.bus.read32(instance + ID)));
+    if !calm {
+        return prev.call(c);
+    }
+    let before = set_muted(true);
+    prev.call(c);
+    set_muted(before);
+}
+
+// --- What goes off as the rider passes. ---
+
+static PREV_TRIGGER: Prev = Prev::new();
+static PREV_SCRIPT_3: Prev = Prev::new();
+static PREV_SCRIPT_5: Prev = Prev::new();
+
+/// The instance of a trigger volume.
+const VOLUME_TRIGGER: u32 = 0x50;
+
+/// Whether the script of this instance stays asleep: the fireworks with their
+/// sound, and the start of a challenge nobody can see. Neither writes
+/// anything: the trigger is as if the rider had gone around it.
+fn asleep(rid: Rid, mask: u32) -> bool {
+    if mask == 0 || metro_city(rid) {
+        return false;
+    }
+    let Some(n) = names() else {
+        return false;
+    };
+    let on = |family: usize| mask & 1 << family != 0;
+    let beam = n.families.get(&rid) == Some(&(BEAMS as u8));
+    on(FIREWORKS) && n.firing.contains(&rid) || on(BEAMS) && beam && mask & CHALLENGE == 0
+}
+
+fn object_trigger(c: &mut Cpu) {
+    let volume = c.g[A2][0] as u32;
+    let instance = c.bus.read32(volume + VOLUME_TRIGGER);
+    script(c, instance, &PREV_TRIGGER);
+}
+
+fn object_script_3(c: &mut Cpu) {
+    script(c, c.g[A1][0] as u32, &PREV_SCRIPT_3);
+}
+
+fn object_script_5(c: &mut Cpu) {
+    script(c, c.g[A1][0] as u32, &PREV_SCRIPT_5);
+}
+
+fn script(c: &mut Cpu, instance: u32, prev: &Prev) {
+    let mask = HIDDEN.load(Ordering::Relaxed);
+    if mask != 0 && instance != 0 && asleep(c.bus.read32(instance + ID), mask) {
+        skip(c);
+    } else {
+        prev.call(c);
     }
 }
 
@@ -635,6 +820,7 @@ fn object_render(c: &mut Cpu) {
         if hides(c, instance, shown) {
             return skip(c);
         }
+        return calmly(c, instance, &PREV_OBJECT);
     }
     PREV_OBJECT.call(c);
 }
@@ -793,7 +979,11 @@ pub fn ui(ui: &mut egui::Ui, families: &mut SceneryFamilies, picks: &mut Vec<Str
     ui.label("Ce qui est solide laisse un obstacle invisible :");
     ui.checkbox(
         &mut families.solid_show,
-        "Retirer quand même projecteurs et enseignes",
+        "Retirer quand même projecteurs, enseignes et panneaux",
+    );
+    ui.checkbox(
+        &mut families.solid_gates,
+        "Retirer quand même les portiques de départ",
     );
     ui.checkbox(&mut families.solid_too, "Retirer quand même tout le reste");
     let names = match NAMES.get() {
@@ -859,8 +1049,8 @@ mod tests {
     #[test]
     fn families_take_the_show_and_leave_what_guides_or_lights() {
         let label = |name: &str| family(&kind(name)).map(|f| FAMILIES[f].label);
-        assert_eq!(FAMILIES[SPOTLIGHTS].label, "Projecteurs, lasers et flashs");
-        assert_eq!(FAMILIES[SIGNS].label, "Enseignes et écrans");
+        assert_eq!(FAMILIES[FIREWORKS].label, "Feux d'artifice");
+        assert_eq!(FAMILIES[BEAMS].label, "Colonnes lumineuses de défi");
         assert_eq!(FAMILIES[FLAGS].label, "Drapeaux et fanions");
         assert_eq!(FAMILIES[MARKINGS].label, "Flèches et marquages");
         assert!(FAMILIES[CROWD].label.starts_with("Public"));
@@ -892,6 +1082,32 @@ mod tests {
             ("mdl_ARA1_rail_3", None),
             ("mdl_DRA4_glass_tube_neonrim_1", None),
             ("mdl_ARA1_lodge_1", None),
+            (
+                "mdl_ARA1_startgate_mainmodules",
+                Some("Portiques de départ"),
+            ),
+            ("mdl_ARA1_start_cp_sl_3", Some("Portiques de départ")),
+            (
+                "mdl_ARA1_start_bldg_jumbotron_1",
+                Some("Enseignes et écrans"),
+            ),
+            ("mdl_ARA1_start_resetplane_1", None),
+            ("mdl_ARA1_end_cp_sl_1", None),
+            ("mdl_A_hubsign_post_1", Some("Panneaux de signalisation")),
+            (
+                "mdl_CRA3_shortcutbreak_1",
+                Some("Panneaux de signalisation"),
+            ),
+            (
+                "mdl_ARA1_bigchal_white_int_1",
+                Some("Colonnes lumineuses de défi"),
+            ),
+            ("mdl_ARA1_collecta_1", None),
+            ("mdl_ARA1_fencebuv_eb_1", None),
+            ("mdl_ARA1_crashbag_end_build_1", None),
+            ("mdl_ARA1_starbdlgglassdivid_sb_1", None),
+            ("mdl_ARA1_spintwin_1", Some("Feux d'artifice")),
+            ("mdl_ARA1_spintwintrig_1", None),
         ] {
             assert_eq!(label(name), want, "{name}");
         }
@@ -968,6 +1184,40 @@ mod tests {
         c.g[V0][0] == 1
     }
 
+    /// Whether the script of a trigger runs when a rider goes through.
+    fn runs(rid: Rid) -> bool {
+        PREV_TRIGGER.set_for_host(ran);
+        let (volume, instance) = (DATA + 0x3000, DATA + 0x1000);
+        let mut c = fresh();
+        c.bus.write32(volume + VOLUME_TRIGGER, instance);
+        c.bus.write32(instance + ID, rid);
+        c.g[A2][0] = volume as u64;
+        c.g[RA][0] = BACK as u64;
+        c.g[V0][0] = 0;
+        object_trigger(&mut c);
+        assert_eq!(c.pc, BACK);
+        c.g[V0][0] == 1
+    }
+
+    /// Whether an instance is drawn in the calmer colours.
+    fn muted(rid: Rid) -> bool {
+        fn look(c: &mut Cpu) {
+            let on = set_muted(false);
+            set_muted(on);
+            c.g[V0][0] = on as u64;
+            c.pc = c.g[RA][0] as u32;
+        }
+        static LOOK: Prev = Prev::new();
+        LOOK.set_for_host(look);
+        let instance = DATA + 0x1000;
+        let mut c = fresh();
+        c.bus.write32(instance + ID, rid);
+        c.g[RA][0] = BACK as u64;
+        calmly(&mut c, instance, &LOOK);
+        assert!(!set_muted(false), "only for that one");
+        c.g[V0][0] == 1
+    }
+
     const EFFECT: u32 = DATA + 0x1000;
     const LIST: u32 = DATA + 0x2000;
 
@@ -1022,6 +1272,11 @@ mod tests {
             (0x408, "billboard_a"),
             (0x1212d, "animbillboard_a"),
             (0x508, "blimp_a"),
+            (0x608, "startgate_mainmodules"),
+            (0x708, "bigchal_red_int"),
+            (0x808, "seqtrig"),
+            (0x810, "seqtrig"),
+            (0x908, "fenceb"),
         ];
         let all = named.map(|(rid, n)| (rid, n.to_string())).into();
         assert!(NAMES.set(Ok(Names::new(all))).is_ok());
@@ -1036,6 +1291,12 @@ mod tests {
         assert!(drawn(0x1212d, true), "on the way");
         assert!(!drawn(0x508, true), "out of reach");
         assert!(drawn(0x208, true), "solid: stays in sight");
+        assert!(drawn(0x608, true) && !drawn(0x608, false));
+        assert!(!drawn(0x708, true), "light stops nobody");
+        assert!(!runs(0x808), "no fireworks");
+        assert!(!runs(0x708), "no challenge nobody sees");
+        assert!(runs(0x810) && runs(0x308) && runs(0x180));
+        assert!(muted(0x908) && !muted(0x308) && !muted(0x110));
         assert!(drawn(0x110, false), "Metro City");
         assert!(!drawn(0x208, false));
         assert!(drawn(0x308, false));
@@ -1053,19 +1314,24 @@ mod tests {
         play(&on, &[], true);
         assert!(!drawn(0x108, false));
         assert!(drawn(0x208, false), "a challenge keeps its gates");
+        assert!(runs(0x708) && !runs(0x808), "and its scripts");
         let solid = SceneryFamilies {
             solid_too: true,
+            solid_gates: true,
+            fireworks: false,
             neons: true,
             arches: false,
             ..on.clone()
         };
         play(&solid, &["hut".into()], false);
-        assert!(!drawn(0x108, true));
+        assert!(!drawn(0x108, true) && !drawn(0x608, true));
+        assert!(runs(0x808), "switched off");
         assert!(drawn(0x208, false), "switched off");
         assert!(!drawn(0x308, true), "picked by the player");
         assert!(drawn(0x310, true), "Metro City");
         frame(None);
         assert!(drawn(0x108, false) && drawn(0x308, false));
+        assert!(runs(0x808) && runs(0x708) && !muted(0x908));
     }
 
     #[test]

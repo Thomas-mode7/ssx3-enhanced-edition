@@ -20,6 +20,7 @@ use ssx3_game_base::wscript_state::the_wscript_man;
 use super::config;
 use super::config::{FreeSolo, ModsConfig};
 use super::free_solo_marks as marks;
+use super::free_solo_rider::{self as own_rider, Player};
 use super::free_solo_scenery::{self as scenery, Sight};
 use super::free_solo_view::{Body, Motion, NEAR, Shot, V3, View};
 use super::{HookPoint, Module, Status, at};
@@ -31,8 +32,9 @@ const DJ_SPEECH_ON: u32 = 0x0029_f0d8;
 const ARCADE_SPEECH_ON: u32 = 0x0029_f160;
 const ADD_HALOS: u32 = 0x002e_2ff8;
 
-const POINTS: [HookPoint; 14] = {
-    let [a, b, c, d, e, f] = scenery::POINTS;
+const POINTS: [HookPoint; 19] = {
+    let [a, b, c, d, e, f, g, h, i] = scenery::POINTS;
+    let [q, r] = own_rider::POINTS;
     let [m, n] = marks::POINTS;
     [
         at(COMPUTE_VIEW, "GameCamera_ComputeView"),
@@ -47,8 +49,13 @@ const POINTS: [HookPoint; 14] = {
         d,
         e,
         f,
+        g,
+        h,
+        i,
         m,
         n,
+        q,
+        r,
     ]
 };
 
@@ -69,6 +76,7 @@ fn install(h: &mut Hooks<'_>) -> Result<(), HookError> {
     h.chain(ARCADE_SPEECH_ON, arcade_speech_on, &PREV_ARCADE)?;
     h.chain(ADD_HALOS, add_halos, &PREV_HALOS)?;
     scenery::install(h)?;
+    own_rider::install(h)?;
     marks::install(h)
 }
 
@@ -81,6 +89,27 @@ fn page(ui: &mut egui::Ui, c: &mut ModsConfig) {
     ui.checkbox(&mut f.enabled, "Mode Free Solo (en balade libre)");
     ui.add_enabled_ui(f.enabled, |ui| {
         ui.checkbox(&mut f.minimal_hud, "HUD minimal");
+        ui.horizontal(|ui| {
+            ui.label("Rotations et saltos :");
+            ui.radio_value(&mut f.slow_spins, false, "Legacy");
+            ui.radio_value(&mut f.slow_spins, true, "New");
+        });
+        ui.add_enabled(
+            f.slow_spins,
+            egui::Slider::new(&mut f.spin_speed, 0.25..=1.0).text("Vitesse de rotation"),
+        );
+        ui.label(
+            egui::RichText::new("Plus vite si le saut est trop court ; normales dans un défi.")
+                .weak(),
+        );
+        ui.add_space(4.0);
+        ui.strong("Couleurs plus neutres");
+        for (value, text) in [
+            (&mut f.calm_snow, "Neige et glace"),
+            (&mut f.calm_lights, "Néons, spots, panneaux et barrières"),
+        ] {
+            ui.add(egui::Slider::new(value, 0.0..=1.0).text(text));
+        }
         ui.add_space(4.0);
         ui.strong("Vue subjective : appuyer sur L3");
         view_ui(ui, f);
@@ -93,20 +122,34 @@ fn page(ui: &mut egui::Ui, c: &mut ModsConfig) {
 /// The view's settings. Every change to the controls is Legacy or New.
 fn view_ui(ui: &mut egui::Ui, f: &mut FreeSolo) {
     ui.horizontal(|ui| {
-        ui.label("Tête libre au stick droit :");
+        ui.label("Regard au stick droit (gauche / droite) :");
         ui.radio_value(&mut f.free_look, false, "Legacy");
         ui.radio_value(&mut f.free_look, true, "New");
     });
+    ui.horizontal(|ui| {
+        ui.label("Tête au stick gauche (haut / bas) :");
+        ui.radio_value(&mut f.left_stick_nod, false, "Legacy");
+        ui.radio_value(&mut f.left_stick_nod, true, "New");
+    });
     ui.label(
-        egui::RichText::new("New : dans cette vue, le stick droit ne fait plus les presses.")
-            .weak(),
+        egui::RichText::new(
+            "Le stick gauche garde son rôle, et le droit ses presses (haut / bas).",
+        )
+        .weak(),
     );
+    ui.checkbox(&mut f.nod_inverted, "Inverser haut et bas de la tête");
+    ui.checkbox(&mut f.hide_head, "Ne pas dessiner sa propre tête");
     let mut slider = |value: &mut f32, range, text| {
         ui.add(egui::Slider::new(value, range).text(text));
     };
     slider(&mut f.neck_limit, 30.0..=90.0, "Limite du cou (degrés)");
     slider(&mut f.smoothing, 0.0..=1.0, "Lissage");
-    slider(&mut f.spin_horizon, 0.0..=1.0, "Horizon stable en rotation");
+    slider(
+        &mut f.nod_range,
+        10.0..=50.0,
+        "Inclinaison de la tête (degrés)",
+    );
+    slider(&mut f.steady_spins, 0.0..=1.0, "Horizon stable en rotation");
     slider(&mut f.knees, 0.0..=1.0, "Genoux qui amortissent");
     slider(&mut f.lean, 0.0..=2.0, "Inertie dans les virages");
     slider(&mut f.landings, 0.0..=2.0, "Sauts, réceptions et chutes");
@@ -328,7 +371,7 @@ pub(super) fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
     m.lock().unwrap_or_else(|e| e.into_inner())
 }
 
-/// The stick that turns the head: right and up, -1 to 1.
+/// What the sticks ask of the head: right and up, -1 to 1.
 static LOOK: Mutex<[f32; 2]> = Mutex::new([0.0; 2]);
 const CENTRE: u8 = 0x80;
 const DEAD_ZONE: f32 = 0.15;
@@ -356,16 +399,24 @@ pub fn pad_state(buttons: u16, sticks: &mut [u8; 4], overlay_open: bool) {
     if clicked && since < RIDE_ENDED {
         FIRST_PERSON.fetch_xor(true, Ordering::Relaxed);
     }
-    let free = since < RIDE_ENDED
-        && FIRST_PERSON.load(Ordering::Relaxed)
-        && chosen().is_some_and(|f| f.free_look);
-    *lock(&LOOK) = if free {
-        // The right stick is the head's: no nose or tail press meanwhile.
-        let [x, y, ..] = std::mem::replace(sticks, [CENTRE, CENTRE, sticks[2], sticks[3]]);
-        stick_push(x, y)
-    } else {
-        [0.0; 2]
-    };
+    let on = since < RIDE_ENDED && FIRST_PERSON.load(Ordering::Relaxed);
+    let chosen = if on { chosen() } else { None };
+    *lock(&LOOK) = chosen.map_or([0.0; 2], |f| head_sticks(sticks, &f));
+}
+
+/// The right stick's sides are the head's alone; its up and down stay the
+/// nose and tail presses. The left stick's up and down do both: what the game
+/// makes of them, and the head's tilt.
+fn head_sticks(sticks: &mut [u8; 4], f: &FreeSolo) -> [f32; 2] {
+    let mut look = [0.0; 2];
+    if f.free_look {
+        look[0] = stick_push(std::mem::replace(&mut sticks[0], CENTRE), CENTRE)[0];
+    }
+    if f.left_stick_nod {
+        let up = stick_push(CENTRE, sticks[3])[1];
+        look[1] = if f.nod_inverted { -up } else { up };
+    }
+    look
 }
 
 // --- The view from the head. ---
@@ -441,9 +492,11 @@ fn followed_rider(c: &mut Cpu, camera: u32) -> Option<u32> {
 
 fn body(c: &mut Cpu, rider: u32) -> Option<Body> {
     let xyz = |v: [f32; 4]| [v[0], v[1], v[2]];
-    let (matrix, velocity, ground, landing, model, bone, handler) = read_rider(c, rider, |r| {
+    let read = read_rider(c, rider, |r| {
         (
             r.matrix,
+            // (The one the skeleton hangs from: with the spin, flip and lean.)
+            r.rider_root,
             r.velocity,
             r.ground_normal,
             r.last_land_speed,
@@ -452,6 +505,7 @@ fn body(c: &mut Cpu, rider: u32) -> Option<Body> {
             r.rider_handler,
         )
     });
+    let (matrix, root, velocity, ground, landing, model, bone, handler) = read;
     let bone = u32::try_from(bone).ok()?;
     if model == 0 || handler == 0 {
         return None;
@@ -464,6 +518,7 @@ fn body(c: &mut Cpu, rider: u32) -> Option<Body> {
         velocity: xyz(velocity),
         forward: xyz(matrix[1]),
         up: xyz(matrix[2]),
+        pose: [xyz(root[1]), xyz(root[2])],
         ground: xyz(ground),
         motion: match state {
             0 => Motion::Snow,
@@ -489,13 +544,35 @@ fn compute_view(c: &mut Cpu) {
         FIRST_PERSON.store(false, Ordering::Relaxed);
         *lock(&HEAD) = None;
         scenery::frame(None);
+        own_rider::frame(None);
+        ssx3_render::direct::set_neutral(0.0, 0.0);
         return;
     };
     let Ok(challenge) = in_challenge(c) else {
         return; // The game left this call.
     };
     let rider = followed_rider(c, camera);
-    first_person(c, camera, rider, &f);
+    let headless = first_person(c, camera, rider, &f) && f.hide_head;
+    if let Some(rider) = rider {
+        // A challenge is played by the game's rules.
+        let spins = if f.slow_spins && !challenge {
+            f.spin_speed
+        } else {
+            1.0
+        };
+        own_rider::frame(Some(Player {
+            rider,
+            spins,
+            headless,
+        }));
+    } else {
+        own_rider::frame(None);
+    }
+    if in_metro_city(c) {
+        ssx3_render::direct::set_neutral(0.0, 0.0);
+    } else {
+        ssx3_render::direct::set_neutral(f.calm_snow, f.calm_lights);
+    }
     let (eye, direction) = c.read_object::<GameCamera, _>(camera, |g| (g.eye, g.direction));
     let xyz = |v: [u32; 4]| [v[0], v[1], v[2]].map(f32::from_bits);
     let sight = Sight {
@@ -505,10 +582,11 @@ fn compute_view(c: &mut Cpu) {
     scenery::frame(Some((&f.remove, &f.hide_names, challenge, sight)));
 }
 
-/// The view from the head, when it is on and the camera follows a rider.
-fn first_person(c: &mut Cpu, camera: u32, rider: Option<u32>, f: &FreeSolo) {
+/// The view from the head, when it is on and the camera follows a rider;
+/// whether the camera is there now.
+fn first_person(c: &mut Cpu, camera: u32, rider: Option<u32>, f: &FreeSolo) -> bool {
     let Some(rider) = rider else {
-        return;
+        return false;
     };
     SINCE_RIDE.store(0, Ordering::Relaxed);
     let body = if FIRST_PERSON.load(Ordering::Relaxed) {
@@ -518,16 +596,17 @@ fn first_person(c: &mut Cpu, camera: u32, rider: Option<u32>, f: &FreeSolo) {
     };
     let Some(body) = body else {
         *lock(&HEAD) = None;
-        return;
+        return false;
     };
     let dt = ssx3_game_base::tick::dt(c);
-    let look_to = if f.free_look { *lock(&LOOK) } else { [0.0; 2] };
+    let look_to = *lock(&LOOK);
     let shot = {
         let mut last = lock(&HEAD);
         let next = View::next(*last, camera, &body, f, look_to, dt);
         last.insert(next).shot(f)
     };
     look(c, camera, &shot);
+    true
 }
 
 /// Put the camera at the eyes; the game's own function makes its matrix.
@@ -674,22 +753,27 @@ mod tests {
     }
 
     #[test]
-    fn the_right_stick_is_the_heads_only_in_the_view_and_with_new() {
-        let push = |free: bool, seen: bool| {
-            CHOSEN.with_borrow_mut(|f| f.free_look = free);
+    fn the_sticks_move_the_head_only_in_the_view_and_with_new() {
+        let push = |new: bool, seen: bool| {
+            CHOSEN.with_borrow_mut(|f| (f.free_look, f.left_stick_nod) = (new, new));
             FIRST_PERSON.store(seen, Ordering::Relaxed);
             SINCE_RIDE.store(0, Ordering::Relaxed);
-            let mut sticks = [0xff, CENTRE, 1, 2];
+            let mut sticks = [0xff, 3, 1, 0];
             pad_state(0, &mut sticks, false);
             FIRST_PERSON.store(false, Ordering::Relaxed);
-            (sticks, lock(&LOOK)[0])
+            (sticks, *lock(&LOOK))
         };
-        let (legacy, new) = ([0xff, CENTRE, 1, 2], [CENTRE, CENTRE, 1, 2]);
-        assert_eq!(push(false, true), (legacy, 0.0));
-        assert_eq!(push(true, false), (legacy, 0.0));
+        let own = [0xff, 3, 1, 0];
+        assert_eq!(push(false, true), (own, [0.0; 2]));
+        assert_eq!(push(true, false), (own, [0.0; 2]));
         let (sticks, look) = push(true, true);
-        assert_eq!(sticks, new);
-        assert!(look > 0.99);
+        assert_eq!(sticks, [CENTRE, 3, 1, 0], "the game keeps the rest");
+        assert!(look[0] > 0.99 && look[1] > 0.99);
+        let over = FreeSolo {
+            nod_inverted: true,
+            ..FreeSolo::default()
+        };
+        assert!(head_sticks(&mut [CENTRE, CENTRE, 1, 0], &over)[1] < -0.99);
         assert_eq!(stick_push(CENTRE, CENTRE), [0.0; 2]);
         assert!(stick_push(CENTRE, 0)[1] > 0.99, "up");
     }

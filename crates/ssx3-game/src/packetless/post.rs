@@ -70,6 +70,7 @@ fn gif_data(stream: &[u128]) -> Vec<u128> {
 
 fn record_post(vif: u32, kind: PostKind, gif: Vec<u128>, windows: u32) {
     direct::record(Recorded {
+        muted: false,
         start: vif,
         end: vif,
         first_tag: 0,

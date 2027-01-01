@@ -1814,6 +1814,7 @@ impl Inner {
             .filter(|_| dbg.trace.is_none_or(|f| f == self.stats.frames));
         let opts = self.opts;
         let show = shadow::show();
+        let calm = ssx3_render::direct::neutral();
         let time = self.game_time;
         for (bi, b) in batches.iter().enumerate() {
             let st = &b.state;
@@ -2207,6 +2208,28 @@ impl Inner {
                         _ => 65536.0,
                     };
                 }
+                let on_snow = || {
+                    st.target == self.gs.main_fbp
+                        && !b.tag.hud
+                        && b.tag.post.is_none()
+                        && b.gpu.is_some_and(|g| match g.program {
+                            ssx3_render::gpu::Program::Bezier => true,
+                            // Trails (depth-tested) and snow spray, in the
+                            // colour of the light where they were made.
+                            ssx3_render::gpu::Program::Mat3Strip => {
+                                (st.ctx.test >> 16) & 1 != 0 && (st.ctx.test >> 17) & 3 >= 2
+                            }
+                            ssx3_render::gpu::Program::Mat4Particles => {
+                                p.u.src_mode == 1 && p.u.cs_a == 1.0 && p.u.cs_b == 0.0
+                            }
+                            _ => false,
+                        })
+                };
+                let neutral = match calm {
+                    [_, show] if b.tag.muted => show,
+                    [snow, _] if snow > 0.0 && on_snow() => snow,
+                    _ => 0.0,
+                };
                 let u = &p.u;
                 let words: [u32; 24] = [
                     u.size[0].to_bits(),
@@ -2230,7 +2253,7 @@ impl Inner {
                     u.pad[0].to_bits(),
                     opts.lod_bias.to_bits(),
                     time.to_bits(),
-                    0,
+                    neutral.to_bits(),
                     0,
                     0,
                 ];
@@ -3740,10 +3763,14 @@ impl Build {
                     _ => None,
                 };
                 let cut = capture.and_then(boxed);
+                let muted = capture
+                    .and_then(|k| built.direct.get(k as usize))
+                    .is_some_and(|r| r.muted);
                 b.gs.tag = gs::Tag {
                     terrain: matches!(m, Some(Material::Bezier1 | Material::Bezier2)),
                     boxed: cut.is_some(),
                     open_left: cut == Some(true),
+                    muted,
                     ..Default::default()
                 };
                 if let Some(n) = n {
@@ -4262,6 +4289,7 @@ mod tests {
         for n in [4, 3] {
             let index = frame.direct.len() as u32;
             Arc::make_mut(&mut frame.direct).push(Recorded {
+                muted: false,
                 start: 0,
                 end: 0,
                 first_tag: 0,

@@ -113,7 +113,7 @@ fn layers_color(v: VLayers) -> vec4<f32> {
     }
     // What the frame holds of the base layer (8 bits), then the GS's blend.
     let rgb = layers_blend(floor(cd + 0.5), floor(cs + 0.5), light.a);
-    return vec4<f32>(rgb / 255.0, base.a / 128.0);
+    return vec4<f32>(calm(rgb) / 255.0, base.a / 128.0);
 }
 
 // With the GS depth (as `fs_gpu`).

@@ -69,8 +69,8 @@ pub fn pad_state(
 pub fn headless_pad(frame: u64, buttons: u16, engine: &mut Engine) {
     let script = ssx3_core::config::var("SSX3_STICKS");
     let mut sticks = [0x80; 4];
-    if let Some([x, y]) = script.as_deref().and_then(|s| scripted_stick(s, frame)) {
-        (sticks[0], sticks[1]) = (x, y);
+    if let Some(s) = script.as_deref().and_then(|s| scripted_stick(s, frame)) {
+        sticks = s;
     }
     free_solo::pad_state(buttons, &mut sticks, false);
     if script.is_some() {
@@ -78,15 +78,18 @@ pub fn headless_pad(frame: u64, buttons: u16, engine: &mut Engine) {
     }
 }
 
-fn scripted_stick(script: &str, frame: u64) -> Option<[u8; 2]> {
+/// `from:x:y:frames`, and the left stick's two after them if it moves too.
+fn scripted_stick(script: &str, frame: u64) -> Option<[u8; 4]> {
     script.split(',').find_map(|e| {
         let mut p = e.trim().split(':');
         let from: u64 = p.next()?.parse().ok()?;
         let (x, y) = (p.next()?.parse().ok()?, p.next()?.parse().ok()?);
         let frames: u64 = p.next()?.parse().ok()?;
+        let mut left = || p.next().map_or(Some(0x80), |v| v.parse().ok());
+        let left = [left()?, left()?];
         (from..from.saturating_add(frames))
             .contains(&frame)
-            .then_some([x, y])
+            .then_some([x, y, left[0], left[1]])
     })
 }
 
@@ -109,10 +112,10 @@ pub fn draw_overlay(presenter: &mut Presenter, window: Option<&Window>) {
 mod tests {
     #[test]
     fn a_scripted_stick_is_held_for_its_frames() {
-        let at = |f| super::scripted_stick("100:255:128:10, 200:128:0:5", f);
+        let at = |f| super::scripted_stick("100:255:128:10, 200:128:0:5:128:0", f);
         assert_eq!(at(99), None);
-        assert_eq!(at(109), Some([255, 128]));
+        assert_eq!(at(109), Some([255, 128, 128, 128]));
         assert_eq!(at(110), None);
-        assert_eq!(at(204), Some([128, 0]));
+        assert_eq!(at(204), Some([128, 0, 128, 0]));
     }
 }

@@ -88,6 +88,11 @@ section! {
     /// `free_solo_scenery.rs`: the families of scenery Free Solo removes.
     SceneryFamilies {
         neons: bool = true,
+        /// The gates events start from, and the posts that show the way.
+        start_gates: bool = true,
+        signposts: bool = true,
+        /// The columns of light where challenges start.
+        beams: bool = true,
         spotlights: bool = true,
         signs: bool = true,
         arches: bool = true,
@@ -97,6 +102,8 @@ section! {
         markings: bool = true,
         /// Spotlights and signs: also what riders can hit.
         solid_show: bool = true,
+        /// The start gates: the same.
+        solid_gates: bool = false,
         /// The other families: the same.
         solid_too: bool = false,
     }
@@ -110,14 +117,29 @@ section! {
         remove: SceneryFamilies = SceneryFamilies::default(),
         /// More scenery to remove, by name.
         hide_names: Vec<String> = Vec::new(),
+        /// Colour taken out of the snow, and of the lights, signs and fences
+        /// left in sight (0: the game's, 1: grey).
+        calm_snow: f32 = 0.5,
+        calm_lights: f32 = 0.7,
+        /// Spins and flips at `spin_speed` times the game's (Legacy: 1).
+        slow_spins: bool = true,
+        spin_speed: f32 = 0.5,
         horizon_lock: bool = true,
         smoothing: f32 = 0.5,
-        /// The right stick turns the head in that view (Legacy: presses).
+        /// The right stick's sides turn the head in that view.
         free_look: bool = true,
+        /// The left stick's up and down tilt it, on top of what they do in
+        /// the game; degrees each way.
+        left_stick_nod: bool = true,
+        nod_range: f32 = 30.0,
+        nod_inverted: bool = false,
         /// Degrees to each side before the upper body turns.
         neck_limit: f32 = 80.0,
-        /// 0: the view spins with the body; 1: not at all.
-        spin_horizon: f32 = 0.85,
+        /// 0: the view spins and flips with the rider; 1: not at all.
+        /// (Before, `spin_horizon`, which began near 1.)
+        steady_spins: f32 = 0.0,
+        /// The rider's own head is not drawn in that view.
+        hide_head: bool = true,
         knees: f32 = 1.0,
         /// The strength of each sensation; 0 is none.
         lean: f32 = 1.0,
@@ -136,6 +158,10 @@ impl FreeSolo {
             minimal_hud: self.minimal_hud,
             remove: self.remove.clone(),
             hide_names: std::mem::take(&mut self.hide_names),
+            calm_snow: self.calm_snow,
+            calm_lights: self.calm_lights,
+            slow_spins: self.slow_spins,
+            spin_speed: self.spin_speed,
             ..FreeSolo::default()
         };
     }
@@ -204,7 +230,11 @@ impl ModsConfig {
         let f = &mut self.free_solo;
         clamp(&mut f.smoothing, 0.0..=1.0, 0.5);
         clamp(&mut f.neck_limit, 30.0..=90.0, 80.0);
-        clamp(&mut f.spin_horizon, 0.0..=1.0, 0.85);
+        clamp(&mut f.steady_spins, 0.0..=1.0, 0.0);
+        clamp(&mut f.nod_range, 10.0..=50.0, 30.0);
+        clamp(&mut f.spin_speed, 0.25..=1.0, 0.5);
+        clamp(&mut f.calm_snow, 0.0..=1.0, 0.5);
+        clamp(&mut f.calm_lights, 0.0..=1.0, 0.7);
         clamp(&mut f.knees, 0.0..=1.0, 1.0);
         for strength in [
             &mut f.lean,

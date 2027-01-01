@@ -544,6 +544,7 @@ fn draw_tri_strip(c: &mut Cpu) {
     let first_tag = (3 * k + 4) | 0x1000_0000;
     let end = c.bus.read32(gm + 0x5a00).wrapping_sub(0x10);
     direct::record(Recorded {
+        muted: false,
         start,
         end,
         first_tag,
@@ -688,6 +689,7 @@ fn capture_ribbon(c: &mut Cpu, body: fn(&mut Cpu), input: Option<(u32, RibbonInp
     };
     let end = c.bus.read32(gm + 0x5a00);
     direct::record(Recorded {
+        muted: false,
         start,
         end,
         first_tag: 0x1000_0003,
@@ -940,6 +942,7 @@ fn end_tri_strip(c: &mut Cpu) {
     let first_tag = (3 * verts.len() as u128 + 4) | 0x1000_0000;
     let end = c.bus.read32(gm + 0x5a00).wrapping_sub(0x10);
     direct::record(Recorded {
+        muted: false,
         start,
         end,
         first_tag,
@@ -1073,6 +1076,7 @@ fn capture_records(c: &mut Cpu, body: fn(&mut Cpu), gm: u32) {
             continue;
         };
         out.push(Recorded {
+            muted: false,
             start,
             end,
             first_tag: qword(c, start),
@@ -1216,6 +1220,7 @@ fn capture_packets(c: &mut Cpu, body: fn(&mut Cpu), cursor: u32, kill: Option<u3
             return;
         };
         out.push(Recorded {
+            muted: false,
             start: at,
             end: e,
             first_tag: qword(c, at),
@@ -1393,6 +1398,7 @@ fn append_packet(c: &mut Cpu) {
     }
     if let Some(steps) = read_range(c, start, end) {
         direct::record(Recorded {
+            muted: false,
             start,
             end,
             first_tag: qword(c, start),
@@ -1449,6 +1455,7 @@ fn capture_post(c: &mut Cpu, body: fn(&mut Cpu), kind: PostKind) {
         };
     }
     direct::record(Recorded {
+        muted: false,
         start: vif0,
         end: vif1,
         first_tag: qword(c, vif0),
@@ -1491,6 +1498,7 @@ fn capture_ret_packet(c: &mut Cpu, body: fn(&mut Cpu)) {
     let mut steps = Vec::new();
     if parse_codes(&words, &mut steps).is_some() {
         direct::record(Recorded {
+            muted: false,
             start,
             end: start + 16 * (qwc + 1),
             first_tag: tag,
