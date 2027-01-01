@@ -85,6 +85,9 @@ Lire la note du sujet avant de commencer, y écrire toute découverte utile avan
 - `docs/mods/rider-combo-effets.md` : os, combo, particules, FS/BS.
 - `docs/mods/monde-rails-hors-piste.md` : rails, remises en piste, flocons, décor.
 - `docs/mods/audio-dj.md` : voix, musique, langue.
+- `docs/mods/music.md` : sections et couches des chansons, morceaux personnels.
+- `docs/mods/sfx.md` : bruitages, vent Legacy / New (`wind.rs`, `wind_synth.rs`), voix coupée et respiration du Free Solo (`free_solo_voice.rs`, `breath_synth.rs`).
+- `docs/mods/free-solo-music.md` : BO du Free Solo, dossier et format des morceaux.
 - `docs/mods/sauvegarde-progression.md` : carte mémoire, tenues, Uber Tricks.
 - `docs/mods/camera-hud-cinematiques.md` : caméra, HUD, cinématiques, carte globale.
 

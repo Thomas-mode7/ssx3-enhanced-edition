@@ -23,6 +23,7 @@
 //! empty the device plays silence. Without an audio device the ring is
 //! simply not created.
 
+pub mod beat;
 pub mod binaural;
 mod device;
 pub mod hrir;
@@ -293,6 +294,23 @@ fn start_pull() -> Option<Ring> {
     let ring = new_ring();
     *PULLED.lock().unwrap_or_else(|e| e.into_inner()) = Some(ring.clone());
     Some(ring)
+}
+
+/// Adds sound to a block of the game's before the [`Sink`] takes it.
+pub type Mixer = fn(SpeakerLayout, &mut [i16]);
+
+static MIXERS: Mutex<Vec<Mixer>> = Mutex::new(Vec::new());
+
+/// Mix `f` into everything the game plays, after those added before.
+pub fn add_mixer(f: Mixer) {
+    MIXERS.lock().unwrap_or_else(|e| e.into_inner()).push(f);
+}
+
+/// Let each [`Mixer`] add to the interleaved frames `s`.
+pub fn mix(layout: SpeakerLayout, s: &mut [i16]) {
+    for f in MIXERS.lock().unwrap_or_else(|e| e.into_inner()).iter() {
+        f(layout, s);
+    }
 }
 
 pub struct Sink {

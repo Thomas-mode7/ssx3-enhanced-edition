@@ -104,6 +104,32 @@ section! {
 }
 
 section! {
+    /// `wind.rs`.
+    Wind {
+        /// Off: Legacy, the game's own wind.
+        new_wind: bool = false,
+        volume: f32 = 1.0,
+    }
+}
+
+section! {
+    /// `free_solo_music.rs`: acts in Free Solo only, when songs are there.
+    FreeSoloMusic {
+        enabled: bool = true,
+        volume: f32 = 1.0,
+    }
+}
+
+section! {
+    /// `free_solo_voice.rs`: acts in Free Solo only.
+    FreeSoloVoice {
+        mute_voice: bool = true,
+        breath: bool = true,
+        volume: f32 = 1.0,
+    }
+}
+
+section! {
     /// `graphics_env.rs`: factors on the game's own values; 1.0 is the
     /// original.
     GraphicsEnv {
@@ -131,12 +157,16 @@ section! {
         visual_aids: VisualAids = VisualAids::default(),
         free_solo: FreeSolo = FreeSolo::default(),
         audio_engine: AudioEngine = AudioEngine::default(),
+        wind: Wind = Wind::default(),
+        free_solo_music: FreeSoloMusic = FreeSoloMusic::default(),
+        free_solo_voice: FreeSoloVoice = FreeSoloVoice::default(),
         graphics_env: GraphicsEnv = GraphicsEnv::default(),
     }
 }
 
 pub const FOG_RANGE: std::ops::RangeInclusive<f32> = 0.1..=10.0;
 pub const DISTANCE_RANGE: std::ops::RangeInclusive<f32> = 1.0..=10.0;
+pub const WIND_VOLUME_RANGE: std::ops::RangeInclusive<f32> = 0.0..=2.0;
 
 fn clamp(v: &mut f32, range: std::ops::RangeInclusive<f32>, default: f32) {
     *v = if v.is_finite() {
@@ -156,6 +186,9 @@ impl ModsConfig {
         clamp(&mut g.lod_distance_multiplier, DISTANCE_RANGE, 1.0);
         clamp(&mut g.z_far_multiplier, DISTANCE_RANGE, 1.0);
         clamp(&mut self.free_solo.smoothing, 0.0..=1.0, 0.5);
+        clamp(&mut self.wind.volume, WIND_VOLUME_RANGE, 1.0);
+        clamp(&mut self.free_solo_music.volume, WIND_VOLUME_RANGE, 1.0);
+        clamp(&mut self.free_solo_voice.volume, WIND_VOLUME_RANGE, 1.0);
         let v = &mut self.combo_vfx;
         for at in [&mut v.hands_at, &mut v.head_at, &mut v.board_at] {
             *at = (*at).clamp(2, 99);
