@@ -113,6 +113,8 @@ section! {
     /// `free_solo.rs`.
     FreeSolo {
         enabled: bool = false,
+        /// Ask where to start when the ride begins.
+        ask_start: bool = true,
         minimal_hud: bool = true,
         remove: SceneryFamilies = SceneryFamilies::default(),
         /// More scenery to remove, by name.
@@ -155,6 +157,7 @@ impl FreeSolo {
     pub fn reset_view(&mut self) {
         *self = FreeSolo {
             enabled: self.enabled,
+            ask_start: self.ask_start,
             minimal_hud: self.minimal_hud,
             remove: self.remove.clone(),
             hide_names: std::mem::take(&mut self.hide_names),

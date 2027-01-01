@@ -22,6 +22,7 @@ use super::config::{FreeSolo, ModsConfig};
 use super::free_solo_marks as marks;
 use super::free_solo_rider::{self as own_rider, Player};
 use super::free_solo_scenery::{self as scenery, Sight};
+use super::free_solo_start as start;
 use super::free_solo_view::{Body, Motion, NEAR, Shot, V3, View};
 use super::{HookPoint, Module, Status, at};
 
@@ -32,10 +33,11 @@ const DJ_SPEECH_ON: u32 = 0x0029_f0d8;
 const ARCADE_SPEECH_ON: u32 = 0x0029_f160;
 const ADD_HALOS: u32 = 0x002e_2ff8;
 
-const POINTS: [HookPoint; 19] = {
+const POINTS: [HookPoint; 25] = {
     let [a, b, c, d, e, f, g, h, i] = scenery::POINTS;
     let [q, r] = own_rider::POINTS;
     let [m, n] = marks::POINTS;
+    let [s, t, u, v, w, x] = start::POINTS;
     [
         at(COMPUTE_VIEW, "GameCamera_ComputeView"),
         at(HUD_RENDER, "cOVStateHUD1P_Render"),
@@ -56,6 +58,12 @@ const POINTS: [HookPoint; 19] = {
         n,
         q,
         r,
+        s,
+        t,
+        u,
+        v,
+        w,
+        x,
     ]
 };
 
@@ -77,6 +85,7 @@ fn install(h: &mut Hooks<'_>) -> Result<(), HookError> {
     h.chain(ADD_HALOS, add_halos, &PREV_HALOS)?;
     scenery::install(h)?;
     own_rider::install(h)?;
+    start::install(h)?;
     marks::install(h)
 }
 
@@ -88,6 +97,8 @@ fn page(ui: &mut egui::Ui, c: &mut ModsConfig) {
     let f = &mut c.free_solo;
     ui.checkbox(&mut f.enabled, "Mode Free Solo (en balade libre)");
     ui.add_enabled_ui(f.enabled, |ui| {
+        start::ui(ui, &mut f.ask_start);
+        ui.add_space(4.0);
         ui.checkbox(&mut f.minimal_hud, "HUD minimal");
         ui.horizontal(|ui| {
             ui.label("Rotations et saltos :");
@@ -207,17 +218,21 @@ fn is_metro_city(c: &mut Cpu, track: u32) -> bool {
     track < 17 && c.bus.read32(TRACKS + 100 * track + 0x34).to_le_bytes() == METRO_CITY
 }
 
+/// The `GameModule`, 0 without one.
+fn game_module(c: &mut Cpu) -> u32 {
+    match c.bus.read32((c.g[GP][0] as u32).wrapping_sub(GP_APP)) {
+        0 => 0,
+        app => c.bus.read32(app + APP_GAME),
+    }
+}
+
 /// Metro City keeps its scenery as it is.
 pub(super) fn in_metro_city(c: &mut Cpu) -> bool {
     let track = c.bus.read32(RACE_TRACK);
     if is_metro_city(c, track) {
         return true;
     }
-    let app = c.bus.read32((c.g[GP][0] as u32).wrapping_sub(GP_APP));
-    if app == 0 {
-        return false;
-    }
-    let game = c.bus.read32(app + APP_GAME);
+    let game = game_module(c);
     if game == 0 {
         return false;
     }
@@ -545,6 +560,7 @@ fn compute_view(c: &mut Cpu) {
         *lock(&HEAD) = None;
         scenery::frame(None);
         own_rider::frame(None);
+        start::no_ride();
         ssx3_render::direct::set_neutral(0.0, 0.0);
         return;
     };
@@ -580,6 +596,10 @@ fn compute_view(c: &mut Cpu) {
         forward: xyz(direction),
     };
     scenery::frame(Some((&f.remove, &f.hide_names, challenge, sight)));
+    let game = game_module(c);
+    if rider.is_some() && !challenge && game != 0 {
+        let _ = keep_call(c, |c| start::frame(c, game, f.ask_start));
+    }
 }
 
 /// The view from the head, when it is on and the camera follows a rider;
