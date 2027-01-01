@@ -21,7 +21,7 @@ use super::config;
 use super::config::{FreeSolo, ModsConfig};
 use super::free_solo_marks as marks;
 use super::free_solo_scenery::{self as scenery, Sight};
-use super::free_solo_view::{Body, Motion, Shot, V3, View};
+use super::free_solo_view::{Body, Motion, NEAR, Shot, V3, View};
 use super::{HookPoint, Module, Status, at};
 
 const COMPUTE_VIEW: u32 = 0x0015_e668;
@@ -537,9 +537,10 @@ fn look(c: &mut Cpu, camera: u32, shot: &Shot) {
     g.eye = words(shot.eye, 1.0);
     g.orientation = orientation(shot.axes).map(f32::to_bits);
     g.direction = words(shot.axes[0], 0.0);
-    // (The game sets it again each frame.)
+    // (The game sets these two again each frame.)
     let (fov, most) = (f32::from_bits(g.fov), f32::from_bits(g.max_fov));
     g.fov = (fov * shot.wide).min(most.max(fov)).to_bits();
+    g.near = f32::from_bits(g.near).min(NEAR).to_bits();
     // (It calls nothing: it always comes back.)
     let _ = keep_call(c, |c| gcall(c, UPDATE_MATRICES, [camera]));
 }
@@ -727,11 +728,14 @@ mod tests {
             };
             {
                 let g = c.object::<GameCamera>(CAMERA);
+                g.near = 30.0f32.to_bits();
                 (g.fov, g.max_fov) = (60.0f32.to_bits(), 64.0f32.to_bits());
             }
             look(&mut c, CAMERA, &shot);
             let fov = c.read_object::<GameCamera, _>(CAMERA, |g| f32::from_bits(g.fov));
             assert_eq!(fov, 64.0, "wider, up to the game's own limit");
+            let near_plane = c.read_object::<GameCamera, _>(CAMERA, |g| f32::from_bits(g.near));
+            assert_eq!(near_plane, NEAR);
             let m = c
                 .read_object::<GameCamera, _>(CAMERA, |g| g.view_matrix)
                 .map(f32::from_bits);

@@ -14,10 +14,13 @@ type Quat = [f32; 4];
 pub const UP: V3 = [0.0, 0.0, 1.0];
 const GRAVITY: f32 = 981.0;
 /// From the head bone to the eyes, in units (cm).
-const EYES_FORWARD: f32 = 20.0;
+const EYES_FORWARD: f32 = 35.0;
 const EYES_UP: f32 = 8.0;
-/// The eyes stay this far above the snow.
-const EYES_LOWEST: f32 = 30.0;
+/// The eyes stay this far above the snow. Nothing nearer than `NEAR` is
+/// drawn: with the game's 30 the snow was cut open at the foot of the picture.
+/// (The eyes are further ahead to make up for it: the head stays unseen.)
+const EYES_LOWEST: f32 = 35.0;
+pub const NEAR: f32 = 10.0;
 /// Below this speed (units a second) the board gives the heading.
 const SLOW: f32 = 100.0;
 /// The most the view climbs or dives (the sine): it never flips.

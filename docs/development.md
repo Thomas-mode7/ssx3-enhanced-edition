@@ -77,6 +77,7 @@ deterministically (fixed RTC). Common variables:
 | Variable | Effect |
 | --- | --- |
 | `SSX3_INPUT="frame:buttons:frames,..."` | Scripted pad input (libpad bits: Select 0x1, Start 0x8, Up 0x10, Right 0x20, Down 0x40, Left 0x80, L2 0x100, R2 0x200, L1 0x400, R1 0x800, Triangle 0x1000, Circle 0x2000, Cross 0x4000, Square 0x8000) |
+| `SSX3_STICKS="frame:x:y:frames,..."` | Scripted right stick of pad 1, headless (0 to 255, 128 at rest, 255 right and down); `SSX3_INPUT` with L3 (0x2) turns on the view from the head of Free Solo |
 | `SSX3_SHOTS=dir` | Screenshots (with `--shot-every`) |
 | `SSX3_RAM_DUMP=file` | The 32 MiB of EE RAM at exit, for A/B comparisons |
 | `SSX3_EVENT=BRA2` (`SSX3_RIDER=moby`) | Boot straight into an event, racing at about frame 400 (`crates/ssx3-game/src/event_boot.rs`; codes in `options.md`, `SSX3_EVENT=list`) |

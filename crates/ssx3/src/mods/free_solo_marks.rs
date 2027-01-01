@@ -90,6 +90,43 @@ fn paint(texture: u16) -> Option<Under> {
         _ => return None,
     })
 }
+/// The pictures of plain snow, to cover a mark with. Other grounds repeat
+/// too: planks, paving, rock, bark, ice.
+fn snow(texture: u16) -> bool {
+    matches!(
+        texture,
+        11 | 12
+            | 16
+            | 65
+            | 66
+            | 70
+            | 72
+            | 89
+            | 202
+            | 227
+            | 294
+            | 295
+            | 474
+            | 478
+            | 501
+            | 503
+            | 528
+            | 529
+            | 540
+            | 567
+            | 574
+            | 639
+            | 653
+            | 658
+            | 670
+            | 671
+            | 674
+            | 678
+            | 686
+            | 732
+            | 776
+    )
+}
 const NO_SHINE: u16 = 0xffff;
 
 const GP_GRAPHICS: u32 = 0x2a90;
@@ -138,7 +175,10 @@ impl Look {
 
     /// The snow repeats its texture; a painted picture is there once.
     fn plain(&self) -> bool {
-        self.shine == NO_SHINE && self.flags & SHINES == 0 && self.repeats() > 2.0
+        snow(self.texture)
+            && self.shine == NO_SHINE
+            && self.flags & SHINES == 0
+            && self.repeats() > 2.0
     }
 }
 
@@ -411,7 +451,7 @@ mod tests {
         let looks = [
             look(235, PAINT, 1.0),
             snow,
-            look(9, NO_SHINE, 8.0),
+            look(16, NO_SHINE, 8.0),
             // The same picture, not shining, and paint on ice.
             look(235, NO_SHINE, 1.0),
             look(579, PAINT, 1.0),
@@ -486,6 +526,9 @@ mod tests {
                 c.bus.write32(patch(i) + ID, i << 8 | section);
             }
             assert_eq!(run(c, true), (looks.to_vec(), vec![false; 5]));
+        }
+        for ground in [337, 336, 307, 430, 563, 654, 742] {
+            assert!(!look(ground, NO_SHINE, 8.0).plain(), "not snow");
         }
         for ice in [90, 91, 108, 212, 236, 243, 375, 439, 470, 541, 544, 683] {
             assert_eq!(paint(ice), None, "ice stays");

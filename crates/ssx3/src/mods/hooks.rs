@@ -63,6 +63,33 @@ pub fn pad_state(
     free_solo::pad_state(buttons, sticks, overlay_open());
 }
 
+/// The headless runner's pad 1 at `frame`, for L3 and the right stick:
+/// `SSX3_STICKS="frame:x:y:frames,..."`, x and y as the pad gives them (0 to
+/// 255, right and down up, 128 at rest).
+pub fn headless_pad(frame: u64, buttons: u16, engine: &mut Engine) {
+    let script = ssx3_core::config::var("SSX3_STICKS");
+    let mut sticks = [0x80; 4];
+    if let Some([x, y]) = script.as_deref().and_then(|s| scripted_stick(s, frame)) {
+        (sticks[0], sticks[1]) = (x, y);
+    }
+    free_solo::pad_state(buttons, &mut sticks, false);
+    if script.is_some() {
+        engine.set_sticks(0, sticks);
+    }
+}
+
+fn scripted_stick(script: &str, frame: u64) -> Option<[u8; 2]> {
+    script.split(',').find_map(|e| {
+        let mut p = e.trim().split(':');
+        let from: u64 = p.next()?.parse().ok()?;
+        let (x, y) = (p.next()?.parse().ok()?, p.next()?.parse().ok()?);
+        let frames: u64 = p.next()?.parse().ok()?;
+        (from..from.saturating_add(frames))
+            .contains(&frame)
+            .then_some([x, y])
+    })
+}
+
 /// One displayed frame of the overlay: controller navigation, and the game
 /// frames that show a change behind it. False when it is closed.
 pub fn overlay_frame(
@@ -76,4 +103,16 @@ pub fn overlay_frame(
 /// Hand the overlay's image (or none) to the presenter.
 pub fn draw_overlay(presenter: &mut Presenter, window: Option<&Window>) {
     overlay::with(|o| o.draw(presenter, window));
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn a_scripted_stick_is_held_for_its_frames() {
+        let at = |f| super::scripted_stick("100:255:128:10, 200:128:0:5", f);
+        assert_eq!(at(99), None);
+        assert_eq!(at(109), Some([255, 128]));
+        assert_eq!(at(110), None);
+        assert_eq!(at(204), Some([128, 0]));
+    }
 }
