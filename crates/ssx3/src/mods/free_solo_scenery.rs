@@ -541,9 +541,13 @@ fn hidden(rid: Rid, solid: bool, mask: u32) -> bool {
     if lock(&PICKED).ids.contains(&rid) {
         return true;
     }
-    names().and_then(|n| n.families.get(&rid)).is_some_and(|f| {
-        // (Solid neons may be ridden like rails.)
-        let for_show = (SPOTLIGHTS..=SIGNS).contains(&usize::from(*f));
+    let Some(n) = names() else {
+        return false;
+    };
+    n.families.get(&rid).is_some_and(|f| {
+        // (Solid neons may be ridden like rails; nobody reaches a blimp.)
+        let flies = || n.all.get(&rid).is_some_and(|k| any(&["blimp*"], k));
+        let for_show = (SPOTLIGHTS..=SIGNS).contains(&usize::from(*f)) || flies();
         let although_solid = if for_show && !ON_THE_WAY.contains(&rid) {
             SOLID_SHOW | SOLID_TOO
         } else {
@@ -988,6 +992,7 @@ mod tests {
             (0x310, "hut"),
             (0x408, "billboard_a"),
             (0x1212d, "animbillboard_a"),
+            (0x508, "blimp_a"),
         ];
         let all = named.map(|(rid, n)| (rid, n.to_string())).into();
         assert!(NAMES.set(Ok(Names::new(all))).is_ok());
@@ -1000,6 +1005,7 @@ mod tests {
         assert!(drawn(0x108, true), "a solid neon may be a rail");
         assert!(!drawn(0x408, true), "solid, but only for show");
         assert!(drawn(0x1212d, true), "on the way");
+        assert!(!drawn(0x508, true), "out of reach");
         assert!(drawn(0x208, true), "solid: stays in sight");
         assert!(drawn(0x110, false), "Metro City");
         assert!(!drawn(0x208, false));
