@@ -87,5 +87,6 @@ Lire la note du sujet avant de commencer, y écrire toute découverte utile avan
 - `docs/mods/audio-dj.md` : voix, musique, langue.
 - `docs/mods/sauvegarde-progression.md` : carte mémoire, tenues, Uber Tricks.
 - `docs/mods/camera-hud-cinematiques.md` : caméra, HUD, cinématiques, carte globale.
+- `docs/mods/trip-viz.md` : palettes, ciels animés, pulsation et vibration sur le rythme.
 
 Tout changement des commandes du jeu a son option Legacy / New.

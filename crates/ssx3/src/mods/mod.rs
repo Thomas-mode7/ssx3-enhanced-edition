@@ -19,6 +19,7 @@ mod overlay;
 pub mod progression;
 pub mod qol;
 mod raster;
+pub mod trip_viz;
 pub mod visual_aids;
 
 use ssx3_engine::ssx3_plugin::{HookError, Hooks};
@@ -73,6 +74,8 @@ pub const MODULES: &[&Module] = &[
     &visual_aids::MODULE,
     &free_solo::MODULE,
     &audio_engine::MODULE,
+    // Last: its motor hook runs before those of the others.
+    &trip_viz::MODULE,
 ];
 
 #[cfg(test)]

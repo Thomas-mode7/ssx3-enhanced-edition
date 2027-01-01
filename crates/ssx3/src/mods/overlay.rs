@@ -14,7 +14,7 @@ use winit::window::Window;
 
 use super::config::{self, ModsConfig};
 use super::raster::Raster;
-use super::{MODULES, Status};
+use super::{MODULES, Status, trip_viz};
 use crate::present::Presenter;
 
 /// The overlay's size in egui points.
@@ -326,6 +326,10 @@ impl Overlay {
         if c != before {
             if (c.enabled, &c.graphics_env) != (before.enabled, &before.graphics_env) {
                 self.preview = PREVIEW;
+            }
+            if c.trip_viz != before.trip_viz {
+                self.preview = PREVIEW;
+                trip_viz::settings_changed();
             }
             config::set(c);
             self.dirty = true;

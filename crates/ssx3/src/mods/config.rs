@@ -118,6 +118,47 @@ section! {
     }
 }
 
+/// Which palettes the music goes through.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Pool {
+    #[default]
+    All,
+    Calm,
+    Vivid,
+    Inks,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Sky {
+    /// The one that goes with the palette.
+    #[default]
+    Auto,
+    Aurora,
+    Vortex,
+    Off,
+}
+
+section! {
+    /// `trip_viz.rs`. Strengths go from 0 to 1.
+    TripViz {
+        enabled: bool = false,
+        /// The palette shown first.
+        palette: u32 = 1,
+        colour: f32 = 1.0,
+        relief: f32 = 0.5,
+        follow_music: bool = true,
+        pool: Pool = Pool::All,
+        bars: u32 = 16,
+        sky: Sky = Sky::Auto,
+        sky_light: f32 = 0.7,
+        pulse: f32 = 0.5,
+        zoom: f32 = 0.3,
+        rumble: f32 = 0.4,
+    }
+}
+
 section! {
     /// Everything the overlay edits.
     ModsConfig {
@@ -132,11 +173,13 @@ section! {
         free_solo: FreeSolo = FreeSolo::default(),
         audio_engine: AudioEngine = AudioEngine::default(),
         graphics_env: GraphicsEnv = GraphicsEnv::default(),
+        trip_viz: TripViz = TripViz::default(),
     }
 }
 
 pub const FOG_RANGE: std::ops::RangeInclusive<f32> = 0.1..=10.0;
 pub const DISTANCE_RANGE: std::ops::RangeInclusive<f32> = 1.0..=10.0;
+pub const BARS_RANGE: std::ops::RangeInclusive<u32> = 4..=64;
 
 fn clamp(v: &mut f32, range: std::ops::RangeInclusive<f32>, default: f32) {
     *v = if v.is_finite() {
@@ -156,6 +199,18 @@ impl ModsConfig {
         clamp(&mut g.lod_distance_multiplier, DISTANCE_RANGE, 1.0);
         clamp(&mut g.z_far_multiplier, DISTANCE_RANGE, 1.0);
         clamp(&mut self.free_solo.smoothing, 0.0..=1.0, 0.5);
+        let t = &mut self.trip_viz;
+        for (v, default) in [
+            (&mut t.colour, 1.0),
+            (&mut t.relief, 0.5),
+            (&mut t.sky_light, 0.7),
+            (&mut t.pulse, 0.5),
+            (&mut t.zoom, 0.3),
+            (&mut t.rumble, 0.4),
+        ] {
+            clamp(v, 0.0..=1.0, default);
+        }
+        t.bars = t.bars.clamp(*BARS_RANGE.start(), *BARS_RANGE.end());
         let v = &mut self.combo_vfx;
         for at in [&mut v.hands_at, &mut v.head_at, &mut v.board_at] {
             *at = (*at).clamp(2, 99);
