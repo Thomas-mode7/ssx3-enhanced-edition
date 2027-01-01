@@ -6,7 +6,7 @@
 
 use std::f32::consts::{PI, TAU};
 
-use super::config::FreeSolo;
+use super::config::{FreeSolo, Lens};
 
 pub type V3 = [f32; 3];
 type Quat = [f32; 4];
@@ -42,6 +42,14 @@ const KNEES_GIVE: f32 = 25.0;
 const TORSO: f32 = 50.0 * PI / 180.0;
 /// Looking up or down, the whole view stops short of the vertical.
 const HIGHEST: f32 = 80.0 * PI / 180.0;
+
+/// What speed adds to the view's width, and the widest lenses: how much
+/// further to the sides they see at full strength.
+const RUSH: f32 = 0.1;
+const WIDE_LENS: f32 = 1.35;
+const FISHEYE_LENS: f32 = 1.6;
+/// The share of a lens there is at rest: speed brings the rest.
+const LENS_AT_REST: f32 = 0.6;
 
 const MAX_ROLL: f32 = 12.0 * PI / 180.0;
 /// Accelerations past this (a wall, a landing) count as this.
@@ -279,12 +287,16 @@ pub struct View {
     shake: f32,
 }
 
-/// Where the camera goes: the eyes, its axes (forward, left, up) and a
-/// factor on the game's field of view.
+/// Where the camera goes: the eyes, its axes (forward, left, up), a factor on
+/// the game's field of view, and the lens.
 pub struct Shot {
     pub eye: V3,
     pub axes: [V3; 3],
     pub wide: f32,
+    /// How much further to the sides the lens sees (1: as the game), and how
+    /// much it curves the picture, 0 to 1.
+    pub reach: f32,
+    pub curve: f32,
 }
 
 impl View {
@@ -469,7 +481,7 @@ impl View {
         self.breath = (self.breath + dt * TAU * 0.25) % (2.0 * TAU);
 
         let falling = (-b.velocity[2]).max(0.0);
-        let mut wide = 0.1 * ramp(speed, 1500.0, 4500.0);
+        let mut wide = RUSH * ramp(speed, 1500.0, 4500.0);
         if b.motion == Motion::Air {
             wide += 0.04 * ramp(falling, 500.0, 3000.0);
         }
@@ -525,9 +537,18 @@ impl View {
             let height = dot(add(eye, b.position, -1.0), ground);
             eye = add(eye, ground, (EYES_LOWEST - height).max(0.0));
         }
+        let rush = (self.wide.at / RUSH * f.speed_fov).clamp(0.0, 1.0);
+        let lens = f.lens_strength * (LENS_AT_REST + (1.0 - LENS_AT_REST) * rush);
+        let (reach, curve) = match f.lens {
+            Lens::Natural => (1.0, 0.0),
+            Lens::Wide => (WIDE_LENS, 0.0),
+            Lens::Fisheye => (FISHEYE_LENS, lens),
+        };
         Shot {
             eye,
             axes,
+            reach: 1.0 + (reach - 1.0) * lens,
+            curve,
             wide: 1.0 + (self.wide.at + self.dip.at * 0.001).max(-0.05) * f.speed_fov,
         }
     }

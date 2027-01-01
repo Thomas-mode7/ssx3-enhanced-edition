@@ -1,18 +1,19 @@
 // SPDX-License-Identifier: MIT
-//! Free Solo: the player's rider. Spins and flips at their own speed, and a
-//! head that is not drawn while the camera is in it. Both act for the length
-//! of one call of the game's and put back what they changed.
+//! Free Solo: the player's rider. Spins and flips at their own speed, a boost
+//! meter that fills by itself, and a head that is not drawn while the camera
+//! is in it.
 //! Details: `docs/mods/free-solo.md`.
 
 use std::sync::Mutex;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 use ssx3_engine::ssx3_plugin::reg::{A0, GP};
 use ssx3_engine::ssx3_plugin::{Cpu, HookError, Hooks, Prev};
 use ssx3_game_animation::animmodel::{BoneMatrix, MODEL_SKEL_SCALED, set_skel_matrix, skel_matrix};
 use ssx3_game_base::anim_model::{ModelPart, read_model, read_record};
 use ssx3_game_base::race::air_predictor::read_air_predictor;
-use ssx3_game_base::race::read_rider;
 use ssx3_game_base::race::rider_handler::read_spin_control;
+use ssx3_game_base::race::{read_rider, with_rider};
 use ssx3_game_base::vbase::vbase;
 
 use super::free_solo::lock;
@@ -20,14 +21,17 @@ use super::{HookPoint, at};
 
 const SPIN_INPUT: u32 = 0x0013_3308;
 const MODEL_RENDER: u32 = 0x0031_0640;
+const BOOST_INPUT: u32 = 0x0011_4130;
 
-pub const POINTS: [HookPoint; 2] = [
+pub const POINTS: [HookPoint; 3] = [
     at(SPIN_INPUT, "RiderSpinSub_HandleInput"),
     at(MODEL_RENDER, "RiderModel_Render"),
+    at(BOOST_INPUT, "Rider_HandleBoostInput"),
 ];
 
 pub fn install(h: &mut Hooks<'_>) -> Result<(), HookError> {
     h.chain(SPIN_INPUT, spin_input, &PREV_SPIN)?;
+    h.chain(BOOST_INPUT, boost_input, &PREV_BOOST)?;
     h.chain(MODEL_RENDER, model_render, &PREV_RENDER)
 }
 
@@ -117,6 +121,40 @@ fn in_time(chosen: f32, needed: f32, flight: f32) -> f32 {
         chosen.max(hurry.min(1.0))
     } else {
         chosen
+    }
+}
+
+// --- The boost meter. ---
+
+static PREV_BOOST: Prev = Prev::new();
+/// The player holds the boost button: an empty meter stays empty until it is
+/// let go, or the boost would start again at every drop.
+static BOOST_HELD: AtomicBool = AtomicBool::new(false);
+/// Modes of the meter in which it lives: 1 and 2 leak (0: always full, 3: no
+/// boost in this event).
+const LEAKING: [i32; 2] = [1, 2];
+
+fn boost_input(c: &mut Cpu) {
+    if lock(&PLAYER).is_some_and(|p| p.rider == c.g[A0][0] as u32) {
+        BOOST_HELD.store(c.g[A0 + 1][0] != 0, Ordering::Relaxed);
+    }
+    PREV_BOOST.call(c);
+}
+
+/// Fill the meter for a frame of `dt`, `seconds` from empty to full. Only the
+/// meter moves: the trick that lands on a full one opens the Monster Tricks,
+/// as in the game.
+pub fn refill_boost(c: &mut Cpu, rider: u32, seconds: f32, dt: f32) {
+    let (mode, strength, meter) = read_rider(c, rider, |r| {
+        (r.boost_mode, r.boost_strength, r.boost_power_bar)
+    });
+    let boosting = strength > 0.0 || BOOST_HELD.load(Ordering::Relaxed);
+    if boosting || !LEAKING.contains(&mode) || !(0.0..1.0).contains(&meter) {
+        return;
+    }
+    let full = (meter + dt / seconds).min(1.0);
+    if full.is_finite() {
+        with_rider(c, rider, |r| r.boost_power_bar = full);
     }
 }
 
@@ -284,6 +322,28 @@ mod tests {
         assert!((spin(player(RIDER), 0.5) - 1.0).abs() < 1e-4, "short jump");
         assert!((spin(player(RIDER + 0x100), 3.0) - 1.0).abs() < 1e-4);
         assert!((spin(None, 3.0) - 1.0).abs() < 1e-4);
+    }
+
+    #[test]
+    fn the_boost_meter_fills_by_itself_when_the_button_is_up() {
+        fn nothing(c: &mut Cpu) {
+            c.pc = c.g[RA][0] as u32;
+        }
+        PREV_BOOST.set_for_host(nothing);
+        let after = |mode: i32, strength: f32, meter: f32| {
+            let mut c = fresh();
+            let r = c.object::<Rider>(RIDER);
+            (r.boost_mode, r.boost_strength, r.boost_power_bar) = (mode, strength, meter);
+            refill_boost(&mut c, RIDER, 20.0, 1.0);
+            read_rider(&mut c, RIDER, |r| r.boost_power_bar)
+        };
+        assert!((after(1, 0.0, 0.5) - 0.55).abs() < 1e-6);
+        assert_eq!(after(1, 0.0, 0.99), 1.0, "full, no more");
+        assert_eq!(after(1, 1.0, 0.5), 0.5, "while boosting");
+        assert_eq!(after(3, 0.0, 0.5), 0.5, "no boost here");
+        BOOST_HELD.store(true, Ordering::Relaxed);
+        assert_eq!(after(1, 0.0, 0.0), 0.0, "button held on an empty meter");
+        BOOST_HELD.store(false, Ordering::Relaxed);
     }
 
     #[test]

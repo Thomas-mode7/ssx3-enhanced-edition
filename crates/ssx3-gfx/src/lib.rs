@@ -23,6 +23,7 @@ mod bake_blur;
 pub mod debug;
 mod depth_query;
 mod draw;
+pub mod fisheye;
 pub mod gs;
 mod layers;
 mod options;
@@ -141,6 +142,8 @@ pub struct Inner {
     opts: Options,
     /// The renderer's own passes (created on first use).
     post: Option<post::Post>,
+    /// The front end's fish-eye (created on first use).
+    fisheye: Option<fisheye::Pass>,
     /// The shadow map (options: shadows).
     shadow: Option<shadow::Shadow>,
     /// The game's key light (towards it), eased from frame to frame.
@@ -610,6 +613,7 @@ impl Renderer {
                 hud_squeeze: 1.0,
                 opts: Options::default(),
                 post: None,
+                fisheye: None,
                 shadow: None,
                 key_light: [0.0, 0.6, 0.8],
                 world_casters: None,
@@ -2472,7 +2476,8 @@ impl Inner {
         }
         // The renderer's own passes: AO before the game's post passes, the
         // rest before the HUD (or at the end of a frame without them).
-        let hud_post = opts.bloom == Bloom::Modern || opts.aa != Aa::Off;
+        let curve = fisheye::current();
+        let hud_post = opts.bloom == Bloom::Modern || opts.aa != Aa::Off || curve.is_some();
         // (Sun shadows are applied by the draws themselves: they need the
         // split only for their debug views.)
         let ao_at = if opts.ao != Ao::Off || (opts.shadows && post::debug_view() != 0.0) {
@@ -2493,6 +2498,9 @@ impl Inner {
         };
         if (opts.ao != Ao::Off || ao_at != usize::MAX || hud_post) && self.post.is_none() {
             self.post = Some(post::Post::new(&self.dev));
+        }
+        if curve.is_some() && self.fisheye.is_none() {
+            self.fisheye = Some(fisheye::Pass::new(&self.dev));
         }
         if let Some(po) = self.post.as_mut() {
             po.begin_frame();
@@ -2803,6 +2811,10 @@ impl Inner {
                 }
                 if k == hud_at {
                     po.before_hud(&self.dev, &self.queue, &mut enc, &post_frame, &opts);
+                    if let (Some(curve), Some(pass)) = (curve, self.fisheye.as_mut()) {
+                        let rays = (self.gs.cam.as_ref()).and_then(|c| post::ao_rays(c, self.fxy));
+                        pass.run(&self.dev, &self.queue, &mut enc, &post_frame, curve, rays);
+                    }
                 }
                 pass = begin(&mut enc, cur_target, false);
                 counts[0] += 1;
@@ -3041,6 +3053,10 @@ impl Inner {
             }
             if hud_at == items.len() {
                 po.before_hud(&self.dev, &self.queue, &mut enc, &post_frame, &opts);
+                if let (Some(curve), Some(pass)) = (curve, self.fisheye.as_mut()) {
+                    let rays = (self.gs.cam.as_ref()).and_then(|c| post::ao_rays(c, self.fxy));
+                    pass.run(&self.dev, &self.queue, &mut enc, &post_frame, curve, rays);
+                }
             }
         }
         if self.want_depth && !depth_taken {

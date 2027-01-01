@@ -4,6 +4,7 @@
 
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::sync::{Mutex, MutexGuard};
+use std::time::Instant;
 
 use ssx3_engine::ssx3_plugin::reg::{A0, GP, RA, V0};
 use ssx3_engine::ssx3_plugin::{Cpu, HookError, Hooks, Prev};
@@ -18,13 +19,13 @@ use ssx3_game_base::wscript_state::the_wscript_man;
 
 #[cfg(not(test))]
 use super::config;
-use super::config::{FreeSolo, ModsConfig};
+use super::config::{FreeSolo, Lens, ModsConfig};
 use super::free_solo_marks as marks;
 use super::free_solo_rider::{self as own_rider, Player};
 use super::free_solo_scenery::{self as scenery, Sight};
 use super::free_solo_start as start;
 use super::free_solo_view::{Body, Motion, NEAR, Shot, V3, View};
-use super::{HookPoint, Module, Status, at};
+use super::{HookPoint, Module, Status, at, graphics_env};
 
 const COMPUTE_VIEW: u32 = 0x0015_e668;
 const HUD_RENDER: u32 = 0x001e_c3f8;
@@ -32,10 +33,11 @@ const HUD_SONG: u32 = 0x0022_04a0;
 const DJ_SPEECH_ON: u32 = 0x0029_f0d8;
 const ARCADE_SPEECH_ON: u32 = 0x0029_f160;
 const ADD_HALOS: u32 = 0x002e_2ff8;
+const SET_PERSPECTIVE: u32 = 0x0037_6c58;
 
-const POINTS: [HookPoint; 25] = {
+const POINTS: [HookPoint; 27] = {
     let [a, b, c, d, e, f, g, h, i] = scenery::POINTS;
-    let [q, r] = own_rider::POINTS;
+    let [q, r, y] = own_rider::POINTS;
     let [m, n] = marks::POINTS;
     let [s, t, u, v, w, x] = start::POINTS;
     [
@@ -45,6 +47,7 @@ const POINTS: [HookPoint; 25] = {
         at(DJ_SPEECH_ON, "SSXAudioSystem_IsDJSpeechOn"),
         at(ARCADE_SPEECH_ON, "SSXAudioSystem_IsArcadeSpeechOn"),
         at(ADD_HALOS, "LensFX_AddSources"),
+        at(SET_PERSPECTIVE, "PS2GraphicsMan_SetPerspective"),
         a,
         b,
         c,
@@ -64,6 +67,7 @@ const POINTS: [HookPoint; 25] = {
         v,
         w,
         x,
+        y,
     ]
 };
 
@@ -83,6 +87,7 @@ fn install(h: &mut Hooks<'_>) -> Result<(), HookError> {
     h.chain(DJ_SPEECH_ON, dj_speech_on, &PREV_DJ)?;
     h.chain(ARCADE_SPEECH_ON, arcade_speech_on, &PREV_ARCADE)?;
     h.chain(ADD_HALOS, add_halos, &PREV_HALOS)?;
+    h.chain(SET_PERSPECTIVE, set_perspective, &PREV_PERSPECTIVE)?;
     scenery::install(h)?;
     own_rider::install(h)?;
     start::install(h)?;
@@ -113,6 +118,15 @@ fn page(ui: &mut egui::Ui, c: &mut ModsConfig) {
             egui::RichText::new("Plus vite si le saut est trop court ; normales dans un défi.")
                 .weak(),
         );
+        ui.horizontal(|ui| {
+            ui.label("Jauge de turbo :");
+            ui.radio_value(&mut f.boost_refill, false, "Legacy (figures)");
+            ui.radio_value(&mut f.boost_refill, true, "New (toute seule)");
+        });
+        ui.add_enabled(
+            f.boost_refill,
+            egui::Slider::new(&mut f.boost_fill, 5.0..=60.0).text("Secondes pour la remplir"),
+        );
         ui.add_space(4.0);
         ui.strong("Couleurs plus neutres");
         for (value, text) in [
@@ -132,6 +146,21 @@ fn page(ui: &mut egui::Ui, c: &mut ModsConfig) {
 
 /// The view's settings. Every change to the controls is Legacy or New.
 fn view_ui(ui: &mut egui::Ui, f: &mut FreeSolo) {
+    ui.horizontal(|ui| {
+        ui.label("Objectif :");
+        for (lens, name) in Lens::ALL {
+            ui.radio_value(&mut f.lens, lens, name);
+        }
+    });
+    ui.horizontal(|ui| {
+        ui.label("Changer d'objectif en gardant L3 appuyé :");
+        ui.radio_value(&mut f.lens_on_hold, false, "Legacy");
+        ui.radio_value(&mut f.lens_on_hold, true, "New");
+    });
+    ui.add_enabled(
+        f.lens != Lens::Natural,
+        egui::Slider::new(&mut f.lens_strength, 0.0..=1.0).text("Force de l'objectif"),
+    );
     ui.horizontal(|ui| {
         ui.label("Regard au stick droit (gauche / droite) :");
         ui.radio_value(&mut f.free_look, false, "Legacy");
@@ -355,32 +384,60 @@ static SINCE_RIDE: AtomicU32 = AtomicU32::new(u32::MAX);
 const RIDE_ENDED: u32 = 30;
 static STICK: Mutex<StickClick> = Mutex::new(StickClick::new());
 
-/// One press of L3 alone. It counts when released, so that L3+R3 (the
-/// overlay) never changes the view.
+/// Presses of L3 alone. A short one counts when released, so that L3+R3 (the
+/// overlay) never changes the view; a long one while still held.
 struct StickClick {
-    held: bool,
-    chord: bool,
+    held: f32,
+    /// Nothing more to expect of this press.
+    spent: bool,
 }
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Press {
+    None,
+    Short,
+    Long,
+}
+
+/// How long is long (s).
+const HOLD: f32 = 0.45;
 
 impl StickClick {
     const fn new() -> Self {
         StickClick {
-            held: false,
-            chord: false,
+            held: 0.0,
+            spent: false,
         }
     }
 
-    fn clicked(&mut self, buttons: u16) -> bool {
+    /// `dt` seconds later; `long`: whether a long press means something now.
+    fn press(&mut self, buttons: u16, dt: f32, long: bool) -> Press {
         if buttons & L3 != 0 {
-            self.chord |= buttons & R3 != 0;
-            self.held = true;
-            return false;
+            self.spent |= buttons & R3 != 0;
+            self.held += dt.max(1e-6);
+            if long && !self.spent && self.held >= HOLD {
+                self.spent = true;
+                return Press::Long;
+            }
+            return Press::None;
         }
-        let clicked = self.held && !self.chord;
+        let short = self.held > 0.0 && !self.spent;
         *self = Self::new();
-        clicked
+        if short { Press::Short } else { Press::None }
     }
 }
+
+/// The next lens, kept for the next rides.
+#[cfg(not(test))]
+fn next_lens() {
+    let mut c = config::get();
+    c.free_solo.lens = c.free_solo.lens.next();
+    config::set(c);
+    config::save();
+}
+
+#[cfg(test)]
+use tests::next_lens;
 
 pub(super) fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
     m.lock().unwrap_or_else(|e| e.into_inner())
@@ -406,13 +463,28 @@ fn stick_push(x: u8, y: u8) -> [f32; 2] {
 /// Pad 1, once a frame (`sticks`: right x and y, left x and y).
 /// `overlay_open`: the press belongs to the overlay.
 pub fn pad_state(buttons: u16, sticks: &mut [u8; 4], overlay_open: bool) {
-    let mut stick = lock(&STICK);
-    stick.chord |= overlay_open;
-    let clicked = stick.clicked(buttons);
+    static LAST: Mutex<Option<Instant>> = Mutex::new(None);
+    let now = Instant::now();
+    let dt = (lock(&LAST).replace(now)).map_or(0.0, |t| (now - t).as_secs_f32());
+    pad_step(buttons, sticks, overlay_open, dt.min(0.1));
+}
+
+fn pad_step(buttons: u16, sticks: &mut [u8; 4], overlay_open: bool, dt: f32) {
     let since = SINCE_RIDE.load(Ordering::Relaxed).saturating_add(1);
     SINCE_RIDE.store(since, Ordering::Relaxed);
-    if clicked && since < RIDE_ENDED {
-        FIRST_PERSON.fetch_xor(true, Ordering::Relaxed);
+    let seen = since < RIDE_ENDED && FIRST_PERSON.load(Ordering::Relaxed);
+    let long = seen && buttons & L3 != 0 && chosen().is_some_and(|f| f.lens_on_hold);
+    let press = {
+        let mut stick = lock(&STICK);
+        stick.spent |= overlay_open;
+        stick.press(buttons, dt, long)
+    };
+    match press {
+        Press::Short if since < RIDE_ENDED => {
+            FIRST_PERSON.fetch_xor(true, Ordering::Relaxed);
+        }
+        Press::Long => next_lens(),
+        _ => {}
     }
     let on = since < RIDE_ENDED && FIRST_PERSON.load(Ordering::Relaxed);
     let chosen = if on { chosen() } else { None };
@@ -558,6 +630,7 @@ fn compute_view(c: &mut Cpu) {
         // The next ride starts with the game's camera.
         FIRST_PERSON.store(false, Ordering::Relaxed);
         *lock(&HEAD) = None;
+        no_lens();
         scenery::frame(None);
         own_rider::frame(None);
         start::no_ride();
@@ -568,8 +641,16 @@ fn compute_view(c: &mut Cpu) {
         return; // The game left this call.
     };
     let rider = followed_rider(c, camera);
-    let headless = first_person(c, camera, rider, &f) && f.hide_head;
+    let seen = first_person(c, camera, rider, &f);
+    if !seen {
+        no_lens();
+    }
+    let headless = seen && f.hide_head;
     if let Some(rider) = rider {
+        if f.boost_refill && !challenge {
+            let dt = ssx3_game_base::tick::dt(c);
+            own_rider::refill_boost(c, rider, f.boost_fill, dt);
+        }
         // A challenge is played by the game's rules.
         let spins = if f.slow_spins && !challenge {
             f.spin_speed
@@ -629,6 +710,58 @@ fn first_person(c: &mut Cpu, camera: u32, rider: Option<u32>, f: &FreeSolo) -> b
     true
 }
 
+// --- The lens. ---
+
+/// No lens sees further to the sides than this (the tangent of the game's
+/// half angle; a wide window adds its share).
+const WIDEST: f32 = 1.5;
+
+/// The game's field of view (half of it, in radians) through a lens that sees
+/// `reach` times further to the sides.
+fn lens_fov(fov: f32, reach: f32) -> f32 {
+    let side = fov.tan();
+    (side * reach).min(WIDEST.max(side)).atan()
+}
+
+/// The picture to curve: the one drawn with this field of view.
+struct Curved {
+    fov: u32,
+    curve: f32,
+    /// Other pictures set up since.
+    others: u32,
+}
+
+static LENS: Mutex<Option<Curved>> = Mutex::new(None);
+static PREV_PERSPECTIVE: Prev = Prev::new();
+/// Past this many others the view is gone (a menu, a loading screen). It
+/// still holds in a pause, where the ride is drawn but no camera computed.
+const GONE: u32 = 40;
+
+fn no_lens() {
+    graphics_env::set_wide_view(None);
+    *lock(&LENS) = None;
+    ssx3_gfx::fisheye::set(0.0);
+}
+
+/// The game sets up a picture, its field of view in `f12`.
+fn set_perspective(c: &mut Cpu) {
+    let fov = c.f[12];
+    let mut lens = lock(&LENS);
+    let curve = match lens.as_mut() {
+        None => 0.0,
+        Some(l) => {
+            l.others = if l.fov == fov { 0 } else { l.others + 1 };
+            if l.others < GONE { l.curve } else { 0.0 }
+        }
+    };
+    if curve == 0.0 {
+        *lens = None;
+    }
+    drop(lens);
+    ssx3_gfx::fisheye::set(curve);
+    PREV_PERSPECTIVE.call(c);
+}
+
 /// Put the camera at the eyes; the game's own function makes its matrix.
 fn look(c: &mut Cpu, camera: u32, shot: &Shot) {
     let words = |v: V3, w: f32| [v[0], v[1], v[2], w].map(f32::to_bits);
@@ -638,8 +771,21 @@ fn look(c: &mut Cpu, camera: u32, shot: &Shot) {
     g.direction = words(shot.axes[0], 0.0);
     // (The game sets these two again each frame.)
     let (fov, most) = (f32::from_bits(g.fov), f32::from_bits(g.max_fov));
-    g.fov = (fov * shot.wide).min(most.max(fov)).to_bits();
+    let own = (fov * shot.wide).min(most.max(fov));
     g.near = f32::from_bits(g.near).min(NEAR).to_bits();
+    let wider = shot.reach > 1.0 && graphics_env::set_wide_view(Some(g.far));
+    let (fov, curve) = if wider {
+        (lens_fov(own, shot.reach), shot.curve)
+    } else {
+        graphics_env::set_wide_view(None);
+        (own, 0.0)
+    };
+    g.fov = fov.to_bits();
+    *lock(&LENS) = (curve > 0.0).then_some(Curved {
+        fov: fov.to_bits(),
+        curve,
+        others: 0,
+    });
     // (It calls nothing: it always comes back.)
     let _ = keep_call(c, |c| gcall(c, UPDATE_MATRICES, [camera]));
 }
@@ -661,6 +807,10 @@ mod tests {
 
     pub fn chosen() -> Option<FreeSolo> {
         Some(CHOSEN.with_borrow(|f| f.clone()))
+    }
+
+    pub fn next_lens() {
+        CHOSEN.with_borrow_mut(|f| f.lens = f.lens.next());
     }
 
     fn machine(enabled: bool, mode: u8, track: u32) -> Box<Cpu> {
@@ -749,7 +899,8 @@ mod tests {
     fn only_l3_alone_changes_the_view_when_released() {
         let clicks = |presses: &[u16]| {
             let mut s = StickClick::new();
-            presses.iter().filter(|b| s.clicked(**b)).count()
+            let short = |b: &&u16| s.press(**b, 0.01, true) == Press::Short;
+            presses.iter().filter(short).count()
         };
         assert_eq!(clicks(&[0, L3, L3, 0, 0]), 1);
         assert_eq!(clicks(&[L3, L3]), 0, "still held");
@@ -759,12 +910,58 @@ mod tests {
     }
 
     #[test]
+    fn holding_l3_changes_the_lens_once_and_not_the_view() {
+        let presses = |long: bool, frames: usize| {
+            let mut s = StickClick::new();
+            let mut all: Vec<Press> = (0..frames).map(|_| s.press(L3, 0.1, long)).collect();
+            all.push(s.press(0, 0.1, long));
+            all.retain(|p| *p != Press::None);
+            all
+        };
+        assert_eq!(presses(true, 3), [Press::Short]);
+        assert_eq!(presses(true, 20), [Press::Long]);
+        assert_eq!(presses(false, 20), [Press::Short], "Legacy");
+        let mut lens = Lens::Natural;
+        for _ in Lens::ALL {
+            lens = lens.next();
+        }
+        assert_eq!(lens, Lens::Natural, "all around");
+    }
+
+    #[test]
+    fn a_lens_sees_further_and_the_curve_ends_with_the_view() {
+        let side = |fov: f32, reach| lens_fov(fov, reach).tan();
+        assert!((side(0.6, 1.5) / 0.6f32.tan() - 1.5).abs() < 1e-4);
+        assert!((side(0.75, 9.0) - WIDEST).abs() < 1e-4);
+        assert!((side(1.2, 2.0) - 1.2f32.tan()).abs() < 1e-3, "never less");
+        PREV_PERSPECTIVE.set_for_host(ran);
+        let set_up = |c: &mut Cpu, fov: u32| {
+            c.f[12] = fov;
+            enter(c, set_perspective);
+            lock(&LENS).is_some()
+        };
+        let mut c = fresh();
+        *lock(&LENS) = Some(Curved {
+            fov: 7,
+            curve: 0.5,
+            others: 0,
+        });
+        for _ in 0..3 {
+            assert!((1..GONE).all(|_| set_up(&mut c, 9)));
+            assert!(set_up(&mut c, 7), "the ride is still drawn");
+        }
+        assert!((1..GONE).all(|_| set_up(&mut c, 9)));
+        assert!(!set_up(&mut c, 9));
+        assert!(!set_up(&mut c, 7));
+    }
+
+    #[test]
     fn l3_does_nothing_outside_a_ride() {
         let click = |since: u32| {
             FIRST_PERSON.store(false, Ordering::Relaxed);
             SINCE_RIDE.store(since, Ordering::Relaxed);
-            pad_state(L3, &mut [CENTRE; 4], false);
-            pad_state(0, &mut [CENTRE; 4], false);
+            pad_step(L3, &mut [CENTRE; 4], false, 0.01);
+            pad_step(0, &mut [CENTRE; 4], false, 0.01);
             FIRST_PERSON.swap(false, Ordering::Relaxed)
         };
         assert!(click(0));
@@ -779,7 +976,7 @@ mod tests {
             FIRST_PERSON.store(seen, Ordering::Relaxed);
             SINCE_RIDE.store(0, Ordering::Relaxed);
             let mut sticks = [0xff, 3, 1, 0];
-            pad_state(0, &mut sticks, false);
+            pad_step(0, &mut sticks, false, 0.01);
             FIRST_PERSON.store(false, Ordering::Relaxed);
             (sticks, *lock(&LOOK))
         };
@@ -829,6 +1026,8 @@ mod tests {
                 eye: [100.0, 200.0, 450.0],
                 axes: [forward, left, cross(forward, left)],
                 wide: 1.1,
+                reach: 1.0,
+                curve: 0.0,
             };
             {
                 let g = c.object::<GameCamera>(CAMERA);

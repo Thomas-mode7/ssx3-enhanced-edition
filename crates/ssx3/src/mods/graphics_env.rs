@@ -190,6 +190,24 @@ fn update_stream_view(c: &mut Cpu) {
 
 static PREV_GATHER: Prev = Prev::new();
 
+/// The far plane of a view wider than the game's (Free Solo's lenses): it
+/// shows more, so its lists are watched too.
+static WIDE_VIEW: Mutex<Option<u32>> = Mutex::new(None);
+/// The nearest its far plane comes to fit in them, as a share of its own.
+const WIDE_FLOOR: f32 = 0.05;
+
+fn wide_view() -> Option<u32> {
+    *WIDE_VIEW.lock().unwrap_or_else(|e| e.into_inner())
+}
+
+/// A wide view with this far plane is about to be drawn (`None`: no more).
+/// False when its lists cannot be watched: it must stay the game's.
+pub(super) fn set_wide_view(far: Option<u32>) -> bool {
+    let far = far.filter(|_| !UNKNOWN_VIEW.load(Ordering::Relaxed));
+    *WIDE_VIEW.lock().unwrap_or_else(|e| e.into_inner()) = far;
+    far.is_some()
+}
+
 /// Set when the view's matrix was not the expected one while too much was in
 /// view: the far plane then stays the game's for the rest of the run.
 static UNKNOWN_VIEW: AtomicBool = AtomicBool::new(false);
@@ -223,14 +241,16 @@ fn gather_visible(c: &mut Cpu) {
         .unwrap_or_else(|e| e.into_inner())
         .iter()
         .find(|p| p.1 == far && p.1 != p.2)
-        .map(|p| p.2);
-    let Some(own) = own else {
+        .map(|p| f32::from_bits(p.2));
+    let wide = wide_view() == Some(far);
+    if own.is_none() && !wide {
         return PREV_GATHER.call(c);
-    };
+    }
+    let far = f32::from_bits(far);
+    let own = own.unwrap_or(far) * if wide { WIDE_FLOOR } else { 1.0 };
     let view = c.bus.read32(gfx.wrapping_add(VIEW));
     let near = gfx.wrapping_add(VIEW_NEAR + VIEW_SIZE.wrapping_mul(view));
     let near = f32::from_bits(c.bus.read32(near));
-    let (own, far) = (f32::from_bits(own), f32::from_bits(far));
     let word = |row: usize, k: usize| gfx.wrapping_add(WORLD_TO_CLIP + (16 * row + 4 * k) as u32);
     let m: view_limit::Matrix = std::array::from_fn(|row| {
         std::array::from_fn(|k| f32::from_bits(c.bus.read32(word(row, k))))
@@ -382,7 +402,7 @@ fn lod_far_dist(c: &mut Cpu) {
 }
 
 fn queue_patch(c: &mut Cpu) {
-    if setting(GraphicsEnv::lod).is_none() {
+    if setting(GraphicsEnv::lod).is_none() && wide_view().is_none() {
         return PREV_QUEUE.call(c);
     }
     let (manager, types) = (arg(c, 0), arg(c, 2));
@@ -542,6 +562,14 @@ mod tests {
             .push((0x10, far.to_bits(), OWN.to_bits()));
         assert!(!view_limit::fits(&mut c, ROOTS, &view(far)));
         gather_visible(&mut c);
+        assert!(GATHERED.swap(false, Ordering::Relaxed));
+        assert_eq!(read(&mut c), view(far));
+
+        // The same for a view that is only wider: its own far plane gives way.
+        FAR_PLANES.lock().unwrap().clear();
+        assert!(set_wide_view(Some(far.to_bits())));
+        gather_visible(&mut c);
+        set_wide_view(None);
         assert!(GATHERED.load(Ordering::Relaxed));
         assert_eq!(read(&mut c), view(far));
     }

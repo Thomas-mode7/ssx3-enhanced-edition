@@ -36,6 +36,32 @@ pub enum DjLanguage {
     Fr,
 }
 
+/// The lens of Free Solo's view from the head.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Lens {
+    #[default]
+    Natural,
+    Wide,
+    Fisheye,
+}
+
+impl Lens {
+    pub const ALL: [(Lens, &str); 3] = [
+        (Lens::Natural, "Naturel"),
+        (Lens::Wide, "Grand angle"),
+        (Lens::Fisheye, "Fish-eye"),
+    ];
+
+    pub fn next(self) -> Lens {
+        match self {
+            Lens::Natural => Lens::Wide,
+            Lens::Wide => Lens::Fisheye,
+            Lens::Fisheye => Lens::Natural,
+        }
+    }
+}
+
 section! {
     /// `controls.rs`: on unless switched off.
     Controls {
@@ -126,6 +152,10 @@ section! {
         /// Spins and flips at `spin_speed` times the game's (Legacy: 1).
         slow_spins: bool = true,
         spin_speed: f32 = 0.5,
+        /// The boost meter fills by itself (Legacy: with tricks alone), from
+        /// empty to full in `boost_fill` seconds.
+        boost_refill: bool = true,
+        boost_fill: f32 = 20.0,
         horizon_lock: bool = true,
         smoothing: f32 = 0.5,
         /// The right stick's sides turn the head in that view.
@@ -149,6 +179,11 @@ section! {
         breathing: f32 = 1.0,
         vibration: f32 = 1.0,
         speed_fov: f32 = 1.0,
+        lens: Lens = Lens::Natural,
+        /// How strong the wide and fish-eye lenses are.
+        lens_strength: f32 = 1.0,
+        /// Holding L3 in that view goes to the next lens (Legacy: F2 only).
+        lens_on_hold: bool = true,
     }
 }
 
@@ -165,6 +200,8 @@ impl FreeSolo {
             calm_lights: self.calm_lights,
             slow_spins: self.slow_spins,
             spin_speed: self.spin_speed,
+            boost_refill: self.boost_refill,
+            boost_fill: self.boost_fill,
             ..FreeSolo::default()
         };
     }
@@ -238,6 +275,8 @@ impl ModsConfig {
         clamp(&mut f.spin_speed, 0.25..=1.0, 0.5);
         clamp(&mut f.calm_snow, 0.0..=1.0, 0.5);
         clamp(&mut f.calm_lights, 0.0..=1.0, 0.7);
+        clamp(&mut f.boost_fill, 5.0..=60.0, 20.0);
+        clamp(&mut f.lens_strength, 0.0..=1.0, 1.0);
         clamp(&mut f.knees, 0.0..=1.0, 1.0);
         for strength in [
             &mut f.lean,
