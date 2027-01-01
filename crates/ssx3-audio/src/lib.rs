@@ -23,6 +23,7 @@
 //! empty the device plays silence. Without an audio device the ring is
 //! simply not created.
 
+pub mod beat;
 pub mod binaural;
 mod device;
 pub mod hrir;
