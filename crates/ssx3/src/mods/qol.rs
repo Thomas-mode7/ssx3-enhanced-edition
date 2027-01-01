@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: MIT
 //! Comfort: cutscene skips, travel from the map, free camera, DJ language.
 
-use super::{Module, Status, at, config::DjLanguage, config::ModsConfig, event_intro};
+use ssx3_engine::ssx3_plugin::{HookError, Hooks};
+
+use super::{Module, Status, at, config::DjLanguage, config::ModsConfig, event_intro, mcomm};
 
 pub const MODULE: Module = Module {
     title: "Confort (QoL)",
@@ -9,6 +11,11 @@ pub const MODULE: Module = Module {
     status: Status::Active,
     points: &[
         at(event_intro::PRE_RACE_LOAD, "GameStatePreRaceLoad_Update"),
+        at(event_intro::RESET_UPDATE, "GameStateReset_Update"),
+        at(mcomm::HUD_EVENT, "cOVStateHUD1P_v24"),
+        at(mcomm::UNREAD_COUNT, "MessageCenter_GetUnreadCount"),
+        at(mcomm::CAN_OPEN, "MessageCenter_IsNewPlayerFlagClear"),
+        at(mcomm::REQUEST, "MessageCenter_ResetNewPlayerFlag"),
         at(0x0027_ac60, "ScriptEngine_QueueRaceCutscene"),
         at(0x0027_aaf8, "ScriptEngine_QueueIntroScripts"),
         at(0x001f_7198, "OVScreenEnterLodge_Init"),
@@ -17,15 +24,32 @@ pub const MODULE: Module = Module {
         at(0x0015_df98, "GameCamera_Update"),
         at(0x002b_03b8, "Speech_GetLanguageFromSuffix"),
     ],
-    install: event_intro::install,
+    install,
     ui,
 };
+
+fn install(h: &mut Hooks<'_>) -> Result<(), HookError> {
+    event_intro::install(h)?;
+    mcomm::install(h)
+}
 
 fn ui(ui: &mut egui::Ui, c: &mut ModsConfig) {
     let q = &mut c.qol;
     ui.checkbox(
         &mut q.skip_event_intro,
         "Passer la cinématique d'avant épreuve",
+    );
+    ui.checkbox(
+        &mut q.skip_peak_intro,
+        "Passer l'intro de Conquer the Mountain et des sommets",
+    );
+    ui.checkbox(
+        &mut q.hide_mcomm_notices,
+        "Masquer les notifications M-Comm",
+    );
+    ui.checkbox(
+        &mut q.hide_mcomm_icons,
+        "Retirer les « ? » M-Comm de la piste",
     );
     ui.label(egui::RichText::new("Prévu, sans effet pour l'instant :").weak());
     ui.checkbox(

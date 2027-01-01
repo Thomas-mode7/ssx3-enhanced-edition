@@ -65,6 +65,13 @@ section! {
     Qol {
         /// No cutscene before an event.
         skip_event_intro: bool = true,
+        /// No cutscene on the first arrival at a peak, the first one being
+        /// the start of Conquer the Mountain.
+        skip_peak_intro: bool = true,
+        /// No flashing icon when an M-Comm message arrives.
+        hide_mcomm_notices: bool = true,
+        /// No M-Comm "?" icons on the slope.
+        hide_mcomm_icons: bool = true,
         skip_cutscenes: bool = false,
         global_teleport: bool = false,
         free_cam: bool = false,

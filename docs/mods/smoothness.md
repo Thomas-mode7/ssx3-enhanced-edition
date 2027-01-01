@@ -1,6 +1,6 @@
 # Smoothness: ideas and findings
 
-As of 2026-12-29, read from `main`. Only parts A and D are written in code. The game has not been
+As of 2026-12-29, read from `main`. Parts A and D, and some of C, are written in code. The game has not been
 run (that needs the disc image): the findings come from the code, the gains are still to be measured.
 See also `controls.md` (punch, rails) and `visual-aids.md` (Out of Bounds, minimap,
 snowflakes).
@@ -41,7 +41,7 @@ cannot be identified without the disc data. With the disc image: log `ScriptList
 category, script) on the way to the boss, then skip only that entry. Check that the challenge and the
 progression still trigger after the skip. Effort: small to medium.
 
-**C. Rules and requests** (nothing coded except the Legacy / New rule and part D)
+**C. Rules and requests** (coded: the Legacy / New rule, peak intros, M-Comm icons and notifications, part D)
 
 - **Recovery with Select must never save time**, see `select-recovery.md`. Otherwise it does not change.
   Idea 2 only touches event restarts.
@@ -50,13 +50,26 @@ progression still trigger after the skip. Effort: small to medium.
 - **No more loading screen with the M-Comm animation** (`festateloadscreen.rs`): replace it with a
   fade, keeping the real waits for file reads.
 - **No more splash screens**: the videos already have `SSX3_SKIP_MOVIES`, to be on by default.
-- **No more cutscenes announcing new peaks**: same tool as A, scenes to be identified with the disc
-  image.
+- **No Conquer the Mountain intro, no cutscene on the first arrival at a peak**: coded in
+  `event_intro.rs` (`qol.skip_peak_intro`, on by default), not tried in game. `GameStateReset` starts
+  free ride. On a first visit (its word +0x14, peaks are locations 14 to 16) it queues a scene and the
+  arrival scripts in script list 1, all marked as skippable, and waits for them in `_Update`
+  (0x2357f8). The mod presses skip there. The visit is recorded in `_Exit` (0x235868), watched or not,
+  and the game's own music and DJ flow is left alone. Still there: the loading held for at least 3 s
+  before the scene (`overlay_step4`). Ordinary arrivals by transport are not touched.
 - **Instant save/load in the pause menu**, replacing the Memory Card screen: see part D.
 - **Attributes bought in the pause menu**: see part D. The lodge becomes decorative.
-- **No more M-Comm question marks or notifications**: messages go through `MessageCenter_*`
-  (`ssx3-game-fe/src/fepopups_4.rs`). Icons on the track: to be identified with the disc image. Check
-  that no message unlocks an event.
+- **No more M-Comm question marks or notifications**: coded in `mcomm.rs`, on by default, not tried in
+  game. Nothing is written to the save, so switching off brings everything back.
+  - `qol.hide_mcomm_notices`: the HUD ignores event 8 (`cOVStateHUD1P_v24`, 0x1ec1f0), which flashes
+    the icon, and the unread count (0x1e3408, only used to blink the pause menu entry) is 0. Messages
+    are still stored.
+  - `qol.hide_mcomm_icons`: the track's scripts ask `MessageCenter_IsNewPlayerFlagClear` (0x1e3570)
+    before showing a "?", and call `MessageCenter_ResetNewPlayerFlag` (0x1e3510) when the rider goes
+    through one, which opens the message center. The first now says no, the second does nothing.
+  - Progression: peaks, rivals, challenges and money set their own flags, apart from the messages. BIG
+    Challenges start through `WScriptMan_MissionCommand` (0x30a868), not touched. The M-Comm stays
+    readable from the pause menu. So, from the code, nothing becomes out of reach.
 - **Create A Rider at the start**: rider, equipment, first name. Building blocks:
   `BENewPlayerInt_SetName` (0x146f40), `cKeyboardPopup_*` (keyboard), `cFEStateCharSelect_*`. It is
   one of the game's riders, dressed and renamed, not a new face.

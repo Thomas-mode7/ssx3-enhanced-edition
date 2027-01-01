@@ -16,6 +16,7 @@ mod event_intro;
 pub mod free_solo;
 pub mod graphics_env;
 pub mod hooks;
+mod mcomm;
 mod overlay;
 pub mod progression;
 pub mod qol;
