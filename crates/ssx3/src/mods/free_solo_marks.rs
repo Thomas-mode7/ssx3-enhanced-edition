@@ -12,7 +12,7 @@ use ssx3_engine::ssx3_plugin::reg::{A0, GP};
 use ssx3_engine::ssx3_plugin::{Cpu, HookError, Hooks, Prev};
 
 use super::free_solo::lock;
-use super::free_solo_scenery::marks_hidden;
+use super::free_solo_scenery::{marks_hidden, metro_city};
 use super::{HookPoint, at};
 
 const END_PASS: u32 = 0x0038_b370;
@@ -61,24 +61,34 @@ const SHINE: u32 = 0x1a4;
 const SLOTS: u32 = 0x1a6;
 
 const SHINES: u32 = 0x60_0000;
-/// The shine of the paint, but on some tracks of ice too.
-const PAINT: u16 = 62;
+/// What a painted patch is drawn as.
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Under {
+    /// The plain snow next to it.
+    Snow,
+    /// Ice: the same picture without the paint, by number.
+    Ice(u16),
+}
 
-/// Where this shine was seen in game to be paint, by section and picture.
-/// Elsewhere it is also ice, or was not looked at, and nothing in the patch
-/// tells them apart: a mark left is better than ice gone.
-fn known(section: u8, texture: u16) -> bool {
-    match section {
-        // Snow Jam, Ruthless Ridge and Gravitude: all of it.
-        3 | 8 | 9 | 21 | 24 | 25 | 39 | 45 | 46 => true,
-        // Crow's Nest.
-        5 => matches!(texture, 90 | 91 | 108 | 109 | 113 | 114),
-        // Style Mile.
-        35 => texture == 572,
-        // Kick Doubt.
-        48 => texture == 778,
-        _ => false,
-    }
+/// The pictures with paint in them, each looked at (`tools/free_solo_survey.py`
+/// shows them; a number is the same picture on every track). Nothing else in a
+/// patch tells paint from ice. Those on ice are only on the track that also
+/// has their ice.
+fn paint(texture: u16) -> Option<Under> {
+    Some(match texture {
+        // Triangles and arrows before the jumps, lines along the edges.
+        112 | 114 | 235 | 238..=241 | 378 | 381..=384 | 448 | 477 | 482 | 484 => Under::Snow,
+        564 | 568 | 571 | 572 | 580 | 753 | 778 => Under::Snow,
+        // The lips and walls of the pipes.
+        332..=335 | 338 | 468 | 469 | 472 | 641 | 642 | 727..=731 => Under::Snow,
+        109 => Under::Ice(108),
+        437 | 442 | 444 | 449 => Under::Ice(439),
+        461 | 463 | 464 => Under::Ice(470),
+        479 => Under::Ice(375),
+        579 => Under::Ice(541),
+        682 | 696 => Under::Ice(683),
+        _ => return None,
+    })
 }
 const NO_SHINE: u16 = 0xffff;
 
@@ -126,10 +136,6 @@ impl Look {
         span(0).max(span(1))
     }
 
-    fn painted(&self) -> bool {
-        self.shine == PAINT && self.flags & SHINES != 0
-    }
-
     /// The snow repeats its texture; a painted picture is there once.
     fn plain(&self) -> bool {
         self.shine == NO_SHINE && self.flags & SHINES == 0 && self.repeats() > 2.0
@@ -155,8 +161,6 @@ struct State {
     snow: HashMap<Key, Key>,
     /// The patches whose tessellation in the cache has borrowed coordinates.
     borrowed: HashMap<Key, Look>,
-    /// The pictures seen shining, and when: some of the marks do not shine.
-    pictures: HashMap<u16, u32>,
     frame: u32,
     /// The marks drawn lately, as what, and when.
     worn: HashMap<Key, (Look, u32)>,
@@ -166,9 +170,6 @@ struct State {
 
 static STATE: Mutex<Option<State>> = Mutex::new(None);
 
-/// How long a picture is remembered without being seen (texture numbers are
-/// used again after a section is unloaded).
-const REMEMBERED: u32 = 600;
 /// More frames than an unused tessellation stays in the cache.
 const CACHED: u32 = 8;
 /// How long a mark out of sight still colours the rider's trail as snow.
@@ -202,11 +203,6 @@ fn queued(c: &mut Cpu, manager: u32) -> Vec<Seen> {
     seen
 }
 
-fn is_mark(look: &Look, pictures: &HashMap<u16, u32>) -> bool {
-    look.painted()
-        || look.shine == NO_SHINE && look.repeats() <= 1.5 && pictures.contains_key(&look.texture)
-}
-
 /// The nearest plain snow, of the same kind of ground and in the same section
 /// (so that it stays loaded as long) if there is some.
 fn nearest<'a>(mark: &Seen, seen: &'a [Seen]) -> Option<&'a Seen> {
@@ -228,20 +224,19 @@ fn borrow(
     mut now_at: impl FnMut(Key) -> Option<Look>,
 ) -> HashMap<Key, Look> {
     state.frame = state.frame.wrapping_add(1);
-    let now = state.frame;
-    for s in seen.iter().filter(|s| s.look.painted()) {
-        state.pictures.insert(s.look.texture, now);
-    }
-    state
-        .pictures
-        .retain(|_, at| now.wrapping_sub(*at) < REMEMBERED);
-    // (What the plain snow wears is no picture.)
-    for s in seen.iter().filter(|s| s.look.plain()) {
-        state.pictures.remove(&s.look.texture);
-    }
     let mut looks = HashMap::new();
     for mark in seen {
-        if !known(mark.key.1 as u8, mark.look.texture) || !is_mark(&mark.look, &state.pictures) {
+        let under = paint(mark.look.texture);
+        let Some(under) = under.filter(|_| mark.look.repeats() <= 1.5 && !metro_city(mark.key.1))
+        else {
+            continue;
+        };
+        if let Under::Ice(texture) = under {
+            let look = Look {
+                texture,
+                ..mark.look
+            };
+            looks.insert(mark.key, look);
             continue;
         }
         let had = state.snow.get(&mark.key).copied();
@@ -300,7 +295,6 @@ fn draw(c: &mut Cpu, on: bool) {
     let known = state.get_or_insert_with(|| State {
         snow: HashMap::new(),
         borrowed: HashMap::new(),
-        pictures: HashMap::new(),
         frame: 0,
         worn: HashMap::new(),
         off: 0,
@@ -377,6 +371,7 @@ mod tests {
     use ssx3_engine::ssx3_plugin::reg::RA;
     use ssx3_game_base::difftest::{DATA, RA as BACK, fresh};
 
+    const PAINT: u16 = 62;
     const MANAGER: u32 = DATA + 0x1000;
     const PATCHES: u32 = DATA + 0x8000;
     const SLOT_ENTRIES: u32 = DATA + 0xc000;
@@ -417,9 +412,9 @@ mod tests {
             look(235, PAINT, 1.0),
             snow,
             look(9, NO_SHINE, 8.0),
-            // A piece of the same picture that does not shine, and ice.
+            // The same picture, not shining, and paint on ice.
             look(235, NO_SHINE, 1.0),
-            look(198, 40, 1.0),
+            look(579, PAINT, 1.0),
         ];
         let c = &mut fresh();
         let gp = c.g[GP][0] as u32;
@@ -461,8 +456,9 @@ mod tests {
             (lock(&DRAWN).clone(), again)
         };
         assert_eq!(run(c, false), (looks.to_vec(), vec![false; 5]));
-        let clean = vec![snow, snow, looks[2], looks[2], looks[4]];
-        let marks = vec![true, false, false, true, false];
+        let ice = look(541, PAINT, 1.0);
+        let clean = vec![snow, snow, looks[2], looks[2], ice];
+        let marks = vec![true, false, false, true, true];
         assert_eq!(run(c, true), (clean.clone(), marks.clone()));
         assert_eq!(
             run(c, true),
@@ -484,15 +480,15 @@ mod tests {
             run(c, false);
         }
         assert!(lock(&STATE).is_none());
-        // Metro City keeps its marks, Intimidator its ice.
-        for section in [16, 28] {
+        // Metro City keeps its marks.
+        for section in [14, 16] {
             for i in 0..5 {
                 c.bus.write32(patch(i) + ID, i << 8 | section);
             }
             assert_eq!(run(c, true), (looks.to_vec(), vec![false; 5]));
         }
-        assert!(known(35, 572) && !known(35, 541), "paint, then ice");
-        assert!(known(48, 778) && !known(48, 235));
-        assert!(!known(32, 572), "a number is its section's");
+        for ice in [90, 91, 108, 212, 236, 243, 375, 439, 470, 541, 544, 683] {
+            assert_eq!(paint(ice), None, "ice stays");
+        }
     }
 }
