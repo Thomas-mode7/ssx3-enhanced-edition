@@ -46,9 +46,10 @@ const START_WIND_LOOP: u32 = 0x0029_10e0;
 /// `SSXAudioSystem_FindRider(sys, which)`, and the leading local player.
 const FIND_RIDER: u32 = 0x0028_5d98;
 const LEADING_PLAYER: u32 = 0xffff_ffff;
-/// `Rider_GetMainState(rider)`, 1 in the air.
+/// `Rider_GetMainState(rider)`.
 const GET_MAIN_STATE: u32 = 0x0011_fe98;
 const STATE_AIR: u32 = 1;
+const STATE_WIPEOUT: u32 = 2;
 /// The chase camera's factor from the game's speed to km/h, below `gp`.
 const KMH_GP: u32 = 0x6b28;
 /// The volume control of the general effects, which the original wind follows.
@@ -62,8 +63,9 @@ static WIND_LOOP: Prev = Prev::new();
 pub(super) struct Rider {
     pub kmh: f32,
     pub in_air: bool,
+    pub fallen: bool,
     /// 0 to 1 and above: the effects' volume times the overlay's.
-    volume: f32,
+    pub volume: f32,
 }
 
 /// Mixed blocks without news of the rider before the wind dies down (a third
@@ -135,12 +137,13 @@ pub(super) fn listen(c: &mut Cpu, sys: u32) -> Result<Option<Rider>, Unwound> {
 }
 
 fn ride(c: &mut Cpu, rider: u32, volume: f32) -> Result<Rider, Unwound> {
-    let in_air = gcall(c, GET_MAIN_STATE, [rider])? == STATE_AIR;
+    let state = gcall(c, GET_MAIN_STATE, [rider])?;
     let [x, y, z, _] = read_rider(c, rider, |r| r.velocity);
     let to_kmh = f32::from_bits(c.bus.read32((c.g[GP][0] as u32).wrapping_sub(KMH_GP)));
     Ok(Rider {
         kmh: (x * x + y * y + z * z).sqrt() * to_kmh,
-        in_air,
+        in_air: state == STATE_AIR,
+        fallen: state == STATE_WIPEOUT,
         volume,
     })
 }
@@ -227,6 +230,7 @@ mod tests {
                 hear(Rider {
                     kmh: 100.0,
                     in_air: false,
+                    fallen: false,
                     volume: 1.0,
                 });
                 let mut block = vec![0i16; 512 * n];
@@ -251,7 +255,7 @@ mod tests {
 
     #[test]
     fn the_rider_is_read_in_kmh() {
-        for state in [0, STATE_AIR] {
+        for state in [0, STATE_AIR, STATE_WIPEOUT] {
             let mut c = fresh();
             c.g[GP][0] = GAME_GP as u64;
             c.bus.write32(GAME_GP - KMH_GP, 0.5f32.to_bits());
@@ -263,6 +267,7 @@ mod tests {
             let want = Rider {
                 kmh: 25.0,
                 in_air: state == STATE_AIR,
+                fallen: state == STATE_WIPEOUT,
                 volume: 0.8,
             };
             assert_eq!(ride(&mut c, RIDER, 0.8).ok(), Some(want));

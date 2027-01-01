@@ -9,11 +9,13 @@
 //! neutral leaves the game exactly as it was.
 
 pub mod audio_engine;
+mod breath_synth;
 pub mod combo_vfx;
 pub mod config;
 pub mod controls;
 pub mod free_solo;
 pub mod free_solo_music;
+pub mod free_solo_voice;
 pub mod graphics_env;
 pub mod hooks;
 mod overlay;
@@ -79,6 +81,7 @@ pub const MODULES: &[&Module] = &[
     &audio_engine::MODULE,
     &wind::MODULE,
     &free_solo_music::MODULE,
+    &free_solo_voice::MODULE,
 ];
 
 #[cfg(test)]

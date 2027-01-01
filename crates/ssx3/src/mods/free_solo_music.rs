@@ -182,7 +182,7 @@ const GAME_MODE: u32 = 0x0053_5c10;
 const MODE_FREE_RIDE: u8 = 4;
 
 /// The ride is a plain free ride, not a race nor a challenge.
-fn free_ride(c: &mut Cpu) -> bool {
+pub(super) fn free_ride(c: &mut Cpu) -> bool {
     c.bus.read8(GAME_MODE) == MODE_FREE_RIDE && c.bus.read8(GAME_MODE + 1) == 0
 }
 

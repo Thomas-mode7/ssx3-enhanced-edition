@@ -41,7 +41,7 @@ const LOW_NORM: f32 = 0.55;
 /// The rumble's gain at full wind (-8 dB from the wind band).
 const LOW_MAX: f32 = 0.398;
 
-struct Rng(u32);
+pub(super) struct Rng(pub(super) u32);
 
 impl Rng {
     fn next(&mut self) -> u32 {
@@ -57,14 +57,14 @@ impl Rng {
     }
 
     /// -1 to 1.
-    fn bi(&mut self) -> f32 {
+    pub(super) fn bi(&mut self) -> f32 {
         self.next() as i32 as f32 / 2_147_483_648.0
     }
 }
 
 /// Trapezoidal state-variable filter.
 #[derive(Default)]
-struct Svf {
+pub(super) struct Svf {
     ic1: f32,
     ic2: f32,
     a1: f32,
@@ -74,7 +74,7 @@ struct Svf {
 }
 
 impl Svf {
-    fn set(&mut self, fc: f32, q: f32) {
+    pub(super) fn set(&mut self, fc: f32, q: f32) {
         let g = (PI * fc.clamp(10.0, 0.45 * FS) / FS).tan();
         self.k = 1.0 / q.max(0.05);
         self.a1 = 1.0 / (1.0 + g * (g + self.k));
@@ -97,7 +97,7 @@ impl Svf {
     }
 
     /// Band-pass with a peak of 1.
-    fn band(&mut self, x: f32) -> f32 {
+    pub(super) fn band(&mut self, x: f32) -> f32 {
         self.tick(x).1 * self.k
     }
 }

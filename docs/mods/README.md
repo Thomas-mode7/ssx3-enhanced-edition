@@ -8,7 +8,7 @@ One note per topic, so that work can resume without rereading past discussions. 
 - `monde-rails-hors-piste.md`: rails, resets, snowflakes, scenery.
 - `audio-dj.md`: voices, music, language.
 - `music.md`: song sections and layers, custom songs.
-- `sfx.md`: sound effects, the Legacy / New wind.
+- `sfx.md`: sound effects, the Legacy / New wind, the breath of Free Solo.
 - `free-solo-music.md`: the player's own songs in Free Solo, folder and format.
 - `sauvegarde-progression.md`: memory card, outfits, Uber Tricks.
 - `camera-hud-cinematiques.md`: camera, HUD, cutscenes, global map.
