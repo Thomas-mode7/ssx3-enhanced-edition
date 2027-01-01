@@ -7,6 +7,7 @@ use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use ssx3_audio::SpeakerLayout;
+use ssx3_audio::beat::{self, Beat};
 use ssx3_engine::ssx3_plugin::reg::*;
 use ssx3_engine::ssx3_plugin::{Cpu, HookError, Hooks, Prev};
 use ssx3_game_base::audio::{read_audio, with_audio};
@@ -242,8 +243,13 @@ fn audio_update(c: &mut Cpu) {
 }
 
 fn mix(layout: SpeakerLayout, out: &mut [i16]) {
+    beat::set(mix_song(layout, out));
+}
+
+/// Returns where the song is at the start of this block.
+fn mix_song(layout: SpeakerLayout, out: &mut [i16]) -> Option<Beat> {
     let mut deck = lock(&DECK);
-    let Some(d) = deck.as_mut() else { return };
+    let d = deck.as_mut()?;
     d.age = d.age.saturating_add(1);
     if d.age > STALE_BLOCKS || wanted().is_none() {
         d.player.set_volume(0.0);
@@ -263,13 +269,15 @@ fn mix(layout: SpeakerLayout, out: &mut [i16]) {
             l.playing.clone_from(&song.title);
             d.player.play(song);
         } else {
-            return;
+            return None;
         }
     }
+    let beat = d.player.beat();
     for frame in out.chunks_exact_mut(layout.channels()) {
         let sound = d.player.frame();
         wind::add_frame(layout, frame, sound, 0.0);
     }
+    beat
 }
 
 #[cfg(test)]

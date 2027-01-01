@@ -39,6 +39,7 @@ Tracks enter and leave on a bar, over a bar; jumps act on the next beat, over tw
 - Each frame, after `SSXAudioSystem_Update` 0x285bf8, the game's music gain (`sound_volume[1].applied_volume`) is set to zero. On leaving, `SSXAudioSystem_SetChannelVolume` 0x287700 puts it back; the player's setting is never changed.
 - Speed and jumps come from the hook on `SSXAudioSystem_UpdateMusicIntensity` 0x28c8c8, shared with the wind.
 - The sound is added at 48 kHz by `ssx3_audio::add_mixer`. Its volume is the overlay's times the game's music volume.
+- Each mixed block, `ssx3_audio::beat::set` gets the song's position in beats, for effects that follow the music. A lone file has no known tempo and gives none.
 - The next song is read on a thread of its own, wholly in memory (about 11 MB a minute and a track).
 
 `SSX3_SONG=<file or folder> cargo test -p ssx3 --lib a_given_song_is_read -- --nocapture` checks that a song can be read.

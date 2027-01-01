@@ -5,6 +5,7 @@
 use std::path::{Path, PathBuf};
 
 use serde::Deserialize;
+use ssx3_audio::beat::Beat;
 use symphonia::core::errors::Error;
 use symphonia::core::formats::TrackType;
 use symphonia::core::formats::probe::Hint;
@@ -83,6 +84,8 @@ pub struct Song {
     beats_per_bar: u64,
     loops: u32,
     loop_start: usize,
+    /// The tempo is the song's own, not a stand-in.
+    has_tempo: bool,
 }
 
 /// Longest song read (all its tracks are in memory).
@@ -206,7 +209,9 @@ impl Song {
         if path.is_file() {
             let layer = Layer::new(read_pcm(path)?, 0.0, Air::Keep, 1.0);
             // Without a tempo, one-second "bars" pace the fades.
-            return Song::new(name.into(), 60.0, 1, 1, vec![layer]);
+            let mut song = Song::new(name.into(), 60.0, 1, 1, vec![layer])?;
+            song.has_tempo = false;
+            return Ok(song);
         }
         let text = std::fs::read_to_string(path.join("song.json"))
             .map_err(|e| format!("{name}/song.json: {e}"))?;
@@ -257,6 +262,7 @@ impl Song {
             beats_per_bar: beats_per_bar.clamp(1, 16) as u64,
             loops: loops.max(1),
             loop_start: 0,
+            has_tempo: true,
         })
     }
 }
@@ -326,6 +332,21 @@ impl Player {
     pub fn aim(&mut self, kmh: f32, in_air: bool) {
         self.kmh = if kmh.is_finite() { kmh } else { 0.0 };
         self.in_air = in_air;
+    }
+
+    /// Where the next frame is in the song; `None` in pause or without a tempo.
+    pub fn beat(&self) -> Option<Beat> {
+        let song = self.song.as_ref().filter(|s| s.has_tempo)?;
+        if self.gate == 0.0 && self.volume == 0.0 {
+            return None;
+        }
+        // Whole beats a round, so that each one starts on a beat.
+        let round = ((song.frames - song.loop_start) as f64 / song.beat).round();
+        Some(Beat {
+            beats: self.pass as f64 * round + self.pos as f64 / song.beat,
+            beat_ms: (song.beat * 1000.0 / RATE as f64) as f32,
+            bar: song.beats_per_bar as u32,
+        })
     }
 
     /// 0 holds the song where it is.
@@ -459,6 +480,22 @@ mod tests {
         // Stopped: only the base stays.
         p.aim(0.0, false);
         near(run(&mut p, 12 * BAR), 0.1);
+    }
+
+    #[test]
+    fn the_beat_goes_on_over_the_rounds_and_stops_in_pause() {
+        let mut p = player(2);
+        run(&mut p, 4 * BAR + BEAT / 2);
+        let b = p.beat().unwrap();
+        assert!((b.beats - 16.5).abs() < 1e-9, "{b:?}");
+        assert_eq!(b.bar, 4);
+        assert!((b.beat_ms - BEAT as f32 / 48.0).abs() < 1e-3);
+        p.set_volume(0.0);
+        run(&mut p, BEAT);
+        assert_eq!(p.beat(), None);
+        p.set_volume(1.0);
+        p.song.as_mut().unwrap().has_tempo = false;
+        assert_eq!(p.beat(), None);
     }
 
     #[test]
