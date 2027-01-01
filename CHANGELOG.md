@@ -12,6 +12,7 @@ Changes made by this edition, compared with `andersfischernielsen/ssx3-decomp`.
 - No cutscene before an event: straight to the event card and the countdown. Not yet checked in game.
 - No Conquer the Mountain intro, nor cutscene on the first arrival at a peak. Not yet checked in game.
 - No M-Comm "?" icons on the slope and no M-Comm notifications; messages stay readable from the pause menu. Not yet checked in game.
+- Photo mode: R3 in the pause menu gives a free camera over the frozen mountain, Square saves a picture, Circle returns. At most 100 m from the rider during an event. Not yet checked in game.
 - Controller vibration: Xbox type, and PS4 and PS5 over USB on Windows. Not yet checked on a controller.
 - Switches for the modules to come (progression, quality of life, combo, visual aids, Free Solo, audio), with no effect for now.
 - `CLAUDE.md`, `ROADMAP.md` and the notes in `docs/mods/`.

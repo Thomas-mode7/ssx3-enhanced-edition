@@ -181,7 +181,7 @@ impl App {
         if open_menu && !self.menu_open {
             self.toggle_menu();
         }
-        crate::mods::hooks::pad_state(state[0].0, self.window.as_deref(), &mut self.engine);
+        crate::mods::hooks::pad_state(&mut state[0], self.window.as_deref(), &mut self.engine);
         for (port, (buttons, sticks)) in state.into_iter().enumerate() {
             self.engine.set_pad(port, buttons);
             self.engine.set_sticks(port, sticks);

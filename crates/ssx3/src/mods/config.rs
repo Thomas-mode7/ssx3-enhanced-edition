@@ -74,7 +74,8 @@ section! {
         hide_mcomm_icons: bool = true,
         skip_cutscenes: bool = false,
         global_teleport: bool = false,
-        free_cam: bool = false,
+        /// R3 in the pause menu: the photo mode.
+        photo_mode: bool = true,
         dj_language: DjLanguage = DjLanguage::En,
     }
 }

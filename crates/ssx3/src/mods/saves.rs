@@ -23,7 +23,7 @@ pub const MODULE: Module = Module {
     title: "Sauvegarde rapide",
     summary: "Sauvegarder et charger la carrière depuis le menu pause.",
     status: Status::Active,
-    points: &[at(UPDATE_PAUSE_AND_UI, "GameModule_UpdatePauseAndUI")],
+    points: &[at(GAME_UPDATE, "GameModule_Update")],
     install,
     ui,
 };
@@ -36,10 +36,11 @@ fn ui(ui: &mut egui::Ui, c: &mut ModsConfig) {
     ui.label(egui::RichText::new("F9 : seulement en balade libre, hors épreuve et défi.").weak());
 }
 
-/// `GameModule_UpdatePauseAndUI(game)`: once per frame, paused or not.
-const UPDATE_PAUSE_AND_UI: u32 = 0x0024_4b48;
+/// `GameModule_Update(game)`: once per frame, paused or not. (It holds its own
+/// copy of `GameModule_UpdatePauseAndUI` 0x244b48, which nothing calls.)
+const GAME_UPDATE: u32 = 0x0023_06b8;
 /// `GameUI_IsPauseMenuOpen()`.
-const IS_PAUSE_MENU_OPEN: u32 = 0x0020_cba0;
+pub(super) const IS_PAUSE_MENU_OPEN: u32 = 0x0020_cba0;
 /// `WScriptMan_GetCurrentMission(man)`: the challenge in progress, or 0.
 const GET_CURRENT_MISSION: u32 = 0x0030_aeb8;
 /// `Ai::state` in free ride (the event states follow it).
@@ -73,7 +74,7 @@ static REQUEST: AtomicU8 = AtomicU8::new(0);
 static UPDATE: Prev = Prev::new();
 
 fn install(h: &mut Hooks<'_>) -> Result<(), HookError> {
-    h.chain(UPDATE_PAUSE_AND_UI, update_pause_and_ui, &UPDATE)
+    h.chain(GAME_UPDATE, game_update, &UPDATE)
 }
 
 /// F5 and F9; the game still sees the key.
@@ -103,7 +104,7 @@ fn take_request() -> Option<Request> {
     }
 }
 
-fn update_pause_and_ui(c: &mut Cpu) {
+fn game_update(c: &mut Cpu) {
     if let Some(r) = take_request()
         && config::active(|c| c.saves.quick_save).unwrap_or(false)
     {
@@ -148,7 +149,7 @@ fn serve(c: &mut Cpu, game: u32, r: Request) -> Result<io::Result<()>, Unwound> 
 }
 
 /// No event and no challenge in progress: the career may be replaced.
-fn in_free_ride(c: &mut Cpu, game: u32) -> Result<bool, Unwound> {
+pub(super) fn in_free_ride(c: &mut Cpu, game: u32) -> Result<bool, Unwound> {
     let (ai, scripts) = c.read_object::<GameModule, _>(game, |g| (g.ai, g.wscript_man));
     if c.read_object::<Ai, _>(ai, |a| a.state) != FREE_RIDE {
         return Ok(false);
@@ -236,7 +237,7 @@ mod tests {
     #[test]
     fn every_game_function_used_is_installed() {
         for f in [
-            UPDATE_PAUSE_AND_UI,
+            GAME_UPDATE,
             IS_PAUSE_MENU_OPEN,
             SAVE_INSTANCE,
             BUILD_PROFILE,

@@ -7,7 +7,7 @@ use ssx3_engine::ssx3_plugin::{HookError, Hooks, Plugin};
 use winit::event::WindowEvent;
 use winit::window::Window;
 
-use super::{MODULES, config, overlay, rumble, saves};
+use super::{MODULES, config, free_cam, overlay, rumble, saves};
 use crate::present::Presenter;
 
 /// The mods as one Rust plugin, so that the engine installs their hooks last
@@ -56,9 +56,13 @@ pub fn window_event(window: Option<&Window>, engine: &mut Engine, event: &Window
     false
 }
 
-/// L3+R3 on pad 1 while the game runs (`buttons`: libpad bits).
-pub fn pad_state(buttons: u16, window: Option<&Window>, engine: &mut Engine) {
-    overlay::with(|o| o.pad_state(buttons, window, engine));
+/// L3+R3 (overlay) on pad 1 while the game runs (`buttons`: libpad bits), and
+/// the photo mode, which keeps the whole pad to itself.
+pub fn pad_state(pad: &mut (u16, [u8; 4]), window: Option<&Window>, engine: &mut Engine) {
+    overlay::with(|o| o.pad_state(pad.0, window, engine));
+    if !overlay_open() {
+        free_cam::pad_state(pad, engine);
+    }
 }
 
 /// One displayed frame of the overlay: controller navigation, and the game

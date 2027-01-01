@@ -10,7 +10,7 @@ One note per topic, so that work can resume without rereading past discussions. 
 - `sauvegarde-progression.md`: memory card, outfits, Uber Tricks.
 - `camera-hud-cinematiques.md`: camera, HUD, cutscenes, global map.
 - `smoothness.md`: loading, latency, cutscenes, pause menu save/load, requests in order.
-- `free-cam.md`: free camera proposal (pause, Free Solo).
+- `free-cam.md`: photo mode in the pause menu, free camera proposal for Free Solo.
 - `controls.md`: punch at take-off, rail catch.
 - `rumble.md`: controller vibration.
 - `select-recovery.md`: Select must never save time.

@@ -3,7 +3,9 @@
 
 use ssx3_engine::ssx3_plugin::{HookError, Hooks};
 
-use super::{Module, Status, at, config::DjLanguage, config::ModsConfig, event_intro, mcomm};
+use super::{
+    Module, Status, at, config::DjLanguage, config::ModsConfig, event_intro, free_cam, mcomm,
+};
 
 pub const MODULE: Module = Module {
     title: "Confort (QoL)",
@@ -16,12 +18,14 @@ pub const MODULE: Module = Module {
         at(mcomm::UNREAD_COUNT, "MessageCenter_GetUnreadCount"),
         at(mcomm::CAN_OPEN, "MessageCenter_IsNewPlayerFlagClear"),
         at(mcomm::REQUEST, "MessageCenter_ResetNewPlayerFlag"),
+        at(free_cam::GAME_UPDATE, "GameModule_Update"),
+        at(free_cam::MANUAL_UPDATE, "ManualCamAlgo_Update"),
+        at(free_cam::UI_RENDER, "UIEngine_Render"),
         at(0x0027_ac60, "ScriptEngine_QueueRaceCutscene"),
         at(0x0027_aaf8, "ScriptEngine_QueueIntroScripts"),
         at(0x001f_7198, "OVScreenEnterLodge_Init"),
         at(0x0023_6058, "GameStateWarpToEvent_Enter"),
         at(0x0020_0d00, "EventSelect_IsEventUnlocked"),
-        at(0x0015_df98, "GameCamera_Update"),
         at(0x002b_03b8, "Speech_GetLanguageFromSuffix"),
     ],
     install,
@@ -30,7 +34,8 @@ pub const MODULE: Module = Module {
 
 fn install(h: &mut Hooks<'_>) -> Result<(), HookError> {
     event_intro::install(h)?;
-    mcomm::install(h)
+    mcomm::install(h)?;
+    free_cam::install(h)
 }
 
 fn ui(ui: &mut egui::Ui, c: &mut ModsConfig) {
@@ -51,6 +56,15 @@ fn ui(ui: &mut egui::Ui, c: &mut ModsConfig) {
         &mut q.hide_mcomm_icons,
         "Retirer les « ? » M-Comm de la piste",
     );
+    ui.checkbox(&mut q.photo_mode, "Mode photo : R3 dans le menu pause");
+    ui.label(
+        egui::RichText::new(
+            "Sticks : bouger et regarder. R2 / L2 : monter et descendre. R1 / L1 : vite et \
+             lentement. Haut / bas : zoom. Carré : photo (dossier « photos » des sauvegardes). \
+             Rond : retour. En épreuve, 100 m autour du rider.",
+        )
+        .weak(),
+    );
     ui.label(egui::RichText::new("Prévu, sans effet pour l'instant :").weak());
     ui.checkbox(
         &mut q.skip_cutscenes,
@@ -60,7 +74,6 @@ fn ui(ui: &mut egui::Ui, c: &mut ModsConfig) {
         &mut q.global_teleport,
         "Téléportation depuis la carte globale",
     );
-    ui.checkbox(&mut q.free_cam, "Free Cam en pause");
     ui.horizontal(|ui| {
         ui.label("Voix de DJ Atomika");
         ui.selectable_value(&mut q.dj_language, DjLanguage::En, "Anglais");

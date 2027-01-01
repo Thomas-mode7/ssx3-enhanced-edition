@@ -13,6 +13,7 @@ pub mod combo_vfx;
 pub mod config;
 pub mod controls;
 mod event_intro;
+mod free_cam;
 pub mod free_solo;
 pub mod graphics_env;
 pub mod hooks;
