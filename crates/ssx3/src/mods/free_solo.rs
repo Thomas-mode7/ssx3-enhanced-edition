@@ -13,6 +13,7 @@ use ssx3_game_base::camera_target::target_rider;
 use ssx3_game_base::race::camera::GameCamera;
 use ssx3_game_base::race::game_module::GameModule;
 use ssx3_game_base::race::read_rider;
+use ssx3_game_base::race::rider_handler::{RIDER_HANDLER_STATE, read_rider_handler_state};
 use ssx3_game_base::wscript_state::the_wscript_man;
 
 #[cfg(not(test))]
@@ -20,6 +21,7 @@ use super::config;
 use super::config::{FreeSolo, ModsConfig};
 use super::free_solo_marks as marks;
 use super::free_solo_scenery::{self as scenery, Sight};
+use super::free_solo_view::{Body, Motion, Shot, V3, View};
 use super::{HookPoint, Module, Status, at};
 
 const COMPUTE_VIEW: u32 = 0x0015_e668;
@@ -81,12 +83,40 @@ fn page(ui: &mut egui::Ui, c: &mut ModsConfig) {
         ui.checkbox(&mut f.minimal_hud, "HUD minimal");
         ui.add_space(4.0);
         ui.strong("Vue subjective : appuyer sur L3");
-        ui.checkbox(&mut f.horizon_lock, "Verrouiller l'horizon");
-        ui.add(egui::Slider::new(&mut f.smoothing, 0.0..=1.0).text("Lissage"));
+        view_ui(ui, f);
         ui.add_space(4.0);
         scenery::ui(ui, &mut f.remove, &mut f.hide_names);
     });
     ui.label(egui::RichText::new("Metro City garde tout son décor.").weak());
+}
+
+/// The view's settings. Every change to the controls is Legacy or New.
+fn view_ui(ui: &mut egui::Ui, f: &mut FreeSolo) {
+    ui.horizontal(|ui| {
+        ui.label("Tête libre au stick droit :");
+        ui.radio_value(&mut f.free_look, false, "Legacy");
+        ui.radio_value(&mut f.free_look, true, "New");
+    });
+    ui.label(
+        egui::RichText::new("New : dans cette vue, le stick droit ne fait plus les presses.")
+            .weak(),
+    );
+    let mut slider = |value: &mut f32, range, text| {
+        ui.add(egui::Slider::new(value, range).text(text));
+    };
+    slider(&mut f.neck_limit, 30.0..=90.0, "Limite du cou (degrés)");
+    slider(&mut f.smoothing, 0.0..=1.0, "Lissage");
+    slider(&mut f.spin_horizon, 0.0..=1.0, "Horizon stable en rotation");
+    slider(&mut f.knees, 0.0..=1.0, "Genoux qui amortissent");
+    slider(&mut f.lean, 0.0..=2.0, "Inertie dans les virages");
+    slider(&mut f.landings, 0.0..=2.0, "Sauts, réceptions et chutes");
+    slider(&mut f.breathing, 0.0..=2.0, "Respiration");
+    slider(&mut f.vibration, 0.0..=2.0, "Vibrations de la neige");
+    slider(&mut f.speed_fov, 0.0..=2.0, "Champ élargi par la vitesse");
+    ui.checkbox(&mut f.horizon_lock, "Verrouiller l'horizon");
+    if ui.button("Réglages de départ de la vue").clicked() {
+        f.reset_view();
+    }
 }
 
 // --- When it applies. ---
@@ -298,8 +328,26 @@ pub(super) fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
     m.lock().unwrap_or_else(|e| e.into_inner())
 }
 
-/// Pad 1, once a frame. `overlay_open`: the press belongs to the overlay.
-pub fn pad_state(buttons: u16, overlay_open: bool) {
+/// The stick that turns the head: right and up, -1 to 1.
+static LOOK: Mutex<[f32; 2]> = Mutex::new([0.0; 2]);
+const CENTRE: u8 = 0x80;
+const DEAD_ZONE: f32 = 0.15;
+
+/// A stick's two bytes (right and down are 0xff), gentle near the centre.
+fn stick_push(x: u8, y: u8) -> [f32; 2] {
+    let axis = |v: u8| (v as f32 - 127.5) / 127.5;
+    let (x, y) = (axis(x), -axis(y));
+    let n = x.hypot(y);
+    if n <= DEAD_ZONE {
+        return [0.0; 2];
+    }
+    let pushed = ((n - DEAD_ZONE) / (1.0 - DEAD_ZONE)).min(1.0);
+    [x, y].map(|v| v / n * pushed.powf(1.5))
+}
+
+/// Pad 1, once a frame (`sticks`: right x and y, left x and y).
+/// `overlay_open`: the press belongs to the overlay.
+pub fn pad_state(buttons: u16, sticks: &mut [u8; 4], overlay_open: bool) {
     let mut stick = lock(&STICK);
     stick.chord |= overlay_open;
     let clicked = stick.clicked(buttons);
@@ -308,24 +356,19 @@ pub fn pad_state(buttons: u16, overlay_open: bool) {
     if clicked && since < RIDE_ENDED {
         FIRST_PERSON.fetch_xor(true, Ordering::Relaxed);
     }
+    let free = since < RIDE_ENDED
+        && FIRST_PERSON.load(Ordering::Relaxed)
+        && chosen().is_some_and(|f| f.free_look);
+    *lock(&LOOK) = if free {
+        // The right stick is the head's: no nose or tail press meanwhile.
+        let [x, y, ..] = std::mem::replace(sticks, [CENTRE, CENTRE, sticks[2], sticks[3]]);
+        stick_push(x, y)
+    } else {
+        [0.0; 2]
+    };
 }
 
 // --- The view from the head. ---
-
-type V3 = [f32; 3];
-
-const UP: V3 = [0.0, 0.0, 1.0];
-/// From the head bone to the eyes, in units (cm).
-const EYES_FORWARD: f32 = 20.0;
-const EYES_UP: f32 = 8.0;
-/// Below this speed (units a second) the board gives the heading.
-const SLOW: f32 = 100.0;
-/// The most the view climbs or dives (the sine): it never flips.
-const STEEPEST: f32 = 0.85;
-/// The time constant (s) of the slider's end.
-const LONGEST: f32 = 0.5;
-/// A move longer than this in a frame is a reset, not a ride.
-const TELEPORT: f32 = 2000.0;
 
 const UPDATE_MATRICES: u32 = 0x0015_d928;
 /// The chase controller: its rider target, the algorithm a script put on it
@@ -335,135 +378,6 @@ const CHASE_SCRIPT: u32 = 0x2c;
 const CHASE_FLAGS: u32 = 0x30;
 /// Script algorithms of ordinary riding.
 const RIDING_SCRIPTS: [u32; 2] = [0x5d, 0x3c];
-
-fn dot(a: V3, b: V3) -> f32 {
-    a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
-}
-
-fn cross(a: V3, b: V3) -> V3 {
-    [
-        a[1] * b[2] - a[2] * b[1],
-        a[2] * b[0] - a[0] * b[2],
-        a[0] * b[1] - a[1] * b[0],
-    ]
-}
-
-/// `a + b * k`.
-fn add(a: V3, b: V3, k: f32) -> V3 {
-    std::array::from_fn(|i| a[i] + b[i] * k)
-}
-
-fn length(a: V3) -> f32 {
-    dot(a, a).sqrt()
-}
-
-fn unit(a: V3) -> Option<V3> {
-    let n = length(a);
-    (n.is_finite() && n > 1e-4).then(|| a.map(|v| v / n))
-}
-
-/// From `from` towards `to` by `k`; `to` when they cancel out.
-fn turn(from: V3, to: V3, k: f32) -> V3 {
-    unit(add(from.map(|v| v * (1.0 - k)), to, k)).unwrap_or(to)
-}
-
-/// What the view is made of, in the world.
-#[derive(Clone, Copy)]
-struct Body {
-    head: V3,
-    position: V3,
-    velocity: V3,
-    forward: V3,
-    up: V3,
-}
-
-/// The smoothed view of one camera.
-#[derive(Clone, Copy)]
-struct Head {
-    camera: u32,
-    position: V3,
-    /// The head from the rider's position.
-    offset: V3,
-    forward: V3,
-    up: V3,
-}
-
-/// The heading with a level horizon. `None`: straight up or down.
-fn level(f: V3) -> Option<V3> {
-    let flat = unit([f[0], f[1], 0.0])?;
-    let z = f[2].clamp(-STEEPEST, STEEPEST);
-    let h = (1.0 - z * z).sqrt();
-    Some([flat[0] * h, flat[1] * h, z])
-}
-
-impl Head {
-    /// Where the rider looks. Slow or stopped the board says it, in the
-    /// sense of the last heading: riding switch does not turn the view.
-    fn heading(last: Option<V3>, b: &Body, locked: bool) -> V3 {
-        let board = unit(b.forward).unwrap_or([0.0, 1.0, 0.0]);
-        if !locked {
-            return board;
-        }
-        let heading = if length(b.velocity) > SLOW {
-            unit(b.velocity).unwrap_or(board)
-        } else if last.is_some_and(|l| dot(l, board) < 0.0) {
-            board.map(|v| -v)
-        } else {
-            board
-        };
-        level(heading).or(last).unwrap_or([0.0, 1.0, 0.0])
-    }
-
-    fn next(last: Option<Head>, camera: u32, b: &Body, f: &FreeSolo, dt: f32) -> Head {
-        let last = last
-            .filter(|l| l.camera == camera && length(add(b.position, l.position, -1.0)) < TELEPORT);
-        let forward = Self::heading(last.map(|l| l.forward), b, f.horizon_lock);
-        let up = if f.horizon_lock {
-            UP
-        } else {
-            unit(b.up).unwrap_or(UP)
-        };
-        let offset = add(b.head, b.position, -1.0);
-        let now = Head {
-            camera,
-            position: b.position,
-            offset,
-            forward,
-            up,
-        };
-        let Some(last) = last else { return now };
-        let time = f.smoothing * LONGEST;
-        let k = if time > 0.0 {
-            1.0 - (-dt / time).exp()
-        } else {
-            1.0
-        };
-        Head {
-            offset: add(last.offset, add(offset, last.offset, -1.0), k),
-            forward: turn(last.forward, forward, k),
-            up: turn(last.up, up, k),
-            ..now
-        }
-    }
-
-    /// Forward, left and up, square to each other.
-    fn axes(&self) -> [V3; 3] {
-        let left = unit(cross(self.up, self.forward))
-            .or_else(|| unit(cross(UP, self.forward)))
-            .unwrap_or([1.0, 0.0, 0.0]);
-        [self.forward, left, cross(self.forward, left)]
-    }
-
-    fn eye(&self) -> V3 {
-        let [forward, _, up] = self.axes();
-        let head = add(self.position, self.offset, 1.0);
-        add(add(head, forward, EYES_FORWARD), up, EYES_UP)
-    }
-
-    fn orientation(&self) -> [f32; 4] {
-        orientation(self.axes())
-    }
-}
 
 /// The game's camera quaternion: it takes the world to the camera's own
 /// axes (x forward, y left, z up).
@@ -506,7 +420,7 @@ fn orientation([f, l, u]: [V3; 3]) -> [f32; 4] {
 }
 
 static PREV_VIEW: Prev = Prev::new();
-static HEAD: Mutex<Option<Head>> = Mutex::new(None);
+static HEAD: Mutex<Option<View>> = Mutex::new(None);
 
 /// The rider of a camera that follows one; `None` for the others (menus,
 /// scripts, finish).
@@ -527,26 +441,40 @@ fn followed_rider(c: &mut Cpu, camera: u32) -> Option<u32> {
 
 fn body(c: &mut Cpu, rider: u32) -> Option<Body> {
     let xyz = |v: [f32; 4]| [v[0], v[1], v[2]];
-    let (matrix, velocity, model, bone) = read_rider(c, rider, |r| {
-        (r.matrix, r.velocity, r.anim_model, r.bone_head)
+    let (matrix, velocity, ground, landing, model, bone, handler) = read_rider(c, rider, |r| {
+        (
+            r.matrix,
+            r.velocity,
+            r.ground_normal,
+            r.last_land_speed,
+            r.anim_model,
+            r.bone_head,
+            r.rider_handler,
+        )
     });
     let bone = u32::try_from(bone).ok()?;
-    if model == 0 {
+    if model == 0 || handler == 0 {
         return None;
     }
     let head = skel_matrix(c, model, MODEL_SKEL, bone)?;
-    let b = Body {
+    let state = read_rider_handler_state(c, handler + RIDER_HANDLER_STATE, |s| s.motion_state);
+    Some(Body {
         head: [head[12], head[13], head[14]].map(f32::from_bits),
         position: xyz(matrix[3]),
         velocity: xyz(velocity),
         forward: xyz(matrix[1]),
         up: xyz(matrix[2]),
-    };
-    [b.head, b.position, b.velocity, b.forward, b.up]
-        .iter()
-        .flatten()
-        .all(|v| v.is_finite())
-        .then_some(b)
+        ground: xyz(ground),
+        motion: match state {
+            0 => Motion::Snow,
+            1 => Motion::Air,
+            2 => Motion::Fall,
+            4 => Motion::Rail,
+            _ => Motion::Other,
+        },
+        landing,
+    })
+    .filter(Body::finite)
 }
 
 fn compute_view(c: &mut Cpu) {
@@ -593,21 +521,25 @@ fn first_person(c: &mut Cpu, camera: u32, rider: Option<u32>, f: &FreeSolo) {
         return;
     };
     let dt = ssx3_game_base::tick::dt(c);
-    let head = {
+    let look_to = if f.free_look { *lock(&LOOK) } else { [0.0; 2] };
+    let shot = {
         let mut last = lock(&HEAD);
-        let next = Head::next(*last, camera, &body, f, dt);
-        *last.insert(next)
+        let next = View::next(*last, camera, &body, f, look_to, dt);
+        last.insert(next).shot(f)
     };
-    look(c, camera, &head);
+    look(c, camera, &shot);
 }
 
 /// Put the camera at the eyes; the game's own function makes its matrix.
-fn look(c: &mut Cpu, camera: u32, head: &Head) {
+fn look(c: &mut Cpu, camera: u32, shot: &Shot) {
     let words = |v: V3, w: f32| [v[0], v[1], v[2], w].map(f32::to_bits);
     let g = c.object::<GameCamera>(camera);
-    g.eye = words(head.eye(), 1.0);
-    g.orientation = head.orientation().map(f32::to_bits);
-    g.direction = words(head.axes()[0], 0.0);
+    g.eye = words(shot.eye, 1.0);
+    g.orientation = orientation(shot.axes).map(f32::to_bits);
+    g.direction = words(shot.axes[0], 0.0);
+    // (The game sets it again each frame.)
+    let (fov, most) = (f32::from_bits(g.fov), f32::from_bits(g.max_fov));
+    g.fov = (fov * shot.wide).min(most.max(fov)).to_bits();
     // (It calls nothing: it always comes back.)
     let _ = keep_call(c, |c| gcall(c, UPDATE_MATRICES, [camera]));
 }
@@ -616,6 +548,7 @@ fn look(c: &mut Cpu, camera: u32, head: &Head) {
 mod tests {
     use std::cell::RefCell;
 
+    use super::super::free_solo_view::{UP, add, cross, length};
     use super::*;
     use ssx3_game_base::difftest::{DATA, GAME_GP, RA as BACK, fresh, put_vec};
 
@@ -730,8 +663,8 @@ mod tests {
         let click = |since: u32| {
             FIRST_PERSON.store(false, Ordering::Relaxed);
             SINCE_RIDE.store(since, Ordering::Relaxed);
-            pad_state(L3, false);
-            pad_state(0, false);
+            pad_state(L3, &mut [CENTRE; 4], false);
+            pad_state(0, &mut [CENTRE; 4], false);
             FIRST_PERSON.swap(false, Ordering::Relaxed)
         };
         assert!(click(0));
@@ -739,68 +672,29 @@ mod tests {
         assert!(!click(u32::MAX), "before any ride");
     }
 
-    fn riding(velocity: V3) -> Body {
-        Body {
-            head: [10.0, 20.0, 180.0],
-            position: [10.0, 20.0, 30.0],
-            velocity,
-            forward: [0.0, 1.0, 0.0],
-            up: [0.6, 0.0, 0.8],
-        }
+    #[test]
+    fn the_right_stick_is_the_heads_only_in_the_view_and_with_new() {
+        let push = |free: bool, seen: bool| {
+            CHOSEN.with_borrow_mut(|f| f.free_look = free);
+            FIRST_PERSON.store(seen, Ordering::Relaxed);
+            SINCE_RIDE.store(0, Ordering::Relaxed);
+            let mut sticks = [0xff, CENTRE, 1, 2];
+            pad_state(0, &mut sticks, false);
+            FIRST_PERSON.store(false, Ordering::Relaxed);
+            (sticks, lock(&LOOK)[0])
+        };
+        let (legacy, new) = ([0xff, CENTRE, 1, 2], [CENTRE, CENTRE, 1, 2]);
+        assert_eq!(push(false, true), (legacy, 0.0));
+        assert_eq!(push(true, false), (legacy, 0.0));
+        let (sticks, look) = push(true, true);
+        assert_eq!(sticks, new);
+        assert!(look > 0.99);
+        assert_eq!(stick_push(CENTRE, CENTRE), [0.0; 2]);
+        assert!(stick_push(CENTRE, 0)[1] > 0.99, "up");
     }
 
     fn near(a: V3, b: V3) -> bool {
         length(add(a, b, -1.0)) < 1e-3
-    }
-
-    #[test]
-    fn the_horizon_stays_level_and_switch_does_not_turn_the_view() {
-        let f = FreeSolo {
-            smoothing: 0.0,
-            ..FreeSolo::default()
-        };
-        let next = |last, b: &Body| Head::next(last, 1, b, &f, 1.0 / 60.0);
-        let fast = next(None, &riding([0.0, -3000.0, -1000.0]));
-        let [forward, left, up] = fast.axes();
-        assert!(forward[1] < 0.0 && forward[2] < 0.0);
-        assert!(left[2].abs() < 1e-6 && up[2] > 0.0, "no roll");
-        // Stopped with the board the other way: the same side.
-        let stopped = next(Some(fast), &riding([0.0; 3]));
-        assert!(near(stopped.forward, [0.0, -1.0, 0.0]));
-        // A sheer drop keeps the heading.
-        let drop = next(Some(stopped), &riding([0.0, 0.0, -5000.0]));
-        assert!(near(drop.forward, stopped.forward));
-        // Unlocked: the body's roll.
-        let free = FreeSolo {
-            horizon_lock: false,
-            ..f.clone()
-        };
-        let free = Head::next(None, 1, &riding([0.0; 3]), &free, 1.0 / 60.0);
-        assert!(near(free.axes()[2], [0.6, 0.0, 0.8]));
-    }
-
-    #[test]
-    fn smoothing_does_not_depend_on_the_frame_rate_and_stops_at_a_reset() {
-        let f = FreeSolo::default();
-        let ahead = riding([0.0, 3000.0, 0.0]);
-        let aside = riding([3000.0, 0.0, 0.0]);
-        let after = |hz: u32| {
-            let mut h = Head::next(None, 1, &ahead, &f, 0.0);
-            for _ in 0..hz / 10 {
-                h = Head::next(Some(h), 1, &aside, &f, 1.0 / hz as f32);
-            }
-            h
-        };
-        let (slow, quick) = (after(60), after(240));
-        assert!(slow.forward[1] > 0.1, "still turning");
-        assert!(length(add(slow.forward, quick.forward, -1.0)) < 0.05);
-        let mut far = aside;
-        far.position[0] += 1e5;
-        far.head[0] += 1e5;
-        assert!(near(
-            Head::next(Some(slow), 1, &far, &f, 1.0 / 60.0).forward,
-            [1.0, 0.0, 0.0]
-        ));
     }
 
     /// Against the game's own matrix: what is ahead lands on +z, what is on
@@ -812,7 +706,7 @@ mod tests {
             ([0.0, -1.0, 0.0], UP),
             ([1.0, 0.0, 0.0], UP),
             ([-1.0, 0.0, 0.0], UP),
-            ([0.6, -0.64, -0.48], UP),
+            ([0.6, -0.64, -0.48], [0.328_378, -0.350_270, 0.877_187_5]),
             ([0.0, 1.0, 0.0], [0.6, 0.0, -0.8]),
             ([-0.6, 0.8, 0.0], [0.0, 0.0, -1.0]),
         ] {
@@ -825,21 +719,26 @@ mod tests {
                 let row = row.map(|v| (v as f32).to_bits());
                 put_vec(&mut c, AXES + 16 * i as u32, row);
             }
-            let head = Head {
-                camera: CAMERA,
-                position: [100.0, 200.0, 300.0],
-                offset: [0.0, 0.0, 150.0],
-                forward,
-                up,
+            let left = cross(up, forward);
+            let shot = Shot {
+                eye: [100.0, 200.0, 450.0],
+                axes: [forward, left, cross(forward, left)],
+                wide: 1.1,
             };
-            look(&mut c, CAMERA, &head);
+            {
+                let g = c.object::<GameCamera>(CAMERA);
+                (g.fov, g.max_fov) = (60.0f32.to_bits(), 64.0f32.to_bits());
+            }
+            look(&mut c, CAMERA, &shot);
+            let fov = c.read_object::<GameCamera, _>(CAMERA, |g| f32::from_bits(g.fov));
+            assert_eq!(fov, 64.0, "wider, up to the game's own limit");
             let m = c
                 .read_object::<GameCamera, _>(CAMERA, |g| g.view_matrix)
                 .map(f32::from_bits);
             let seen = |p: V3| -> V3 {
                 std::array::from_fn(|i| p[0] * m[i] + p[1] * m[4 + i] + p[2] * m[8 + i] + m[12 + i])
             };
-            let (eye, [f, l, u]) = (head.eye(), head.axes());
+            let (eye, [f, l, u]) = (shot.eye, shot.axes);
             assert!(near(seen(eye), [0.0; 3]), "{forward:?}");
             assert!(near(seen(add(eye, f, 1.0)), [0.0, 0.0, 1.0]), "{forward:?}");
             assert!(near(seen(add(eye, l, 1.0)), [-1.0, 0.0, 0.0]));

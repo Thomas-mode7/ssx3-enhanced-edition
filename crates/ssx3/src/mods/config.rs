@@ -112,6 +112,32 @@ section! {
         hide_names: Vec<String> = Vec::new(),
         horizon_lock: bool = true,
         smoothing: f32 = 0.5,
+        /// The right stick turns the head in that view (Legacy: presses).
+        free_look: bool = true,
+        /// Degrees to each side before the upper body turns.
+        neck_limit: f32 = 80.0,
+        /// 0: the view spins with the body; 1: not at all.
+        spin_horizon: f32 = 0.85,
+        knees: f32 = 1.0,
+        /// The strength of each sensation; 0 is none.
+        lean: f32 = 1.0,
+        landings: f32 = 1.0,
+        breathing: f32 = 1.0,
+        vibration: f32 = 1.0,
+        speed_fov: f32 = 1.0,
+    }
+}
+
+impl FreeSolo {
+    /// The view's settings as they came; the rest stays.
+    pub fn reset_view(&mut self) {
+        *self = FreeSolo {
+            enabled: self.enabled,
+            minimal_hud: self.minimal_hud,
+            remove: self.remove.clone(),
+            hide_names: std::mem::take(&mut self.hide_names),
+            ..FreeSolo::default()
+        };
     }
 }
 
@@ -175,7 +201,20 @@ impl ModsConfig {
         clamp(&mut g.fog_density, FOG_RANGE, 1.0);
         clamp(&mut g.lod_distance_multiplier, DISTANCE_RANGE, 1.0);
         clamp(&mut g.z_far_multiplier, DISTANCE_RANGE, 1.0);
-        clamp(&mut self.free_solo.smoothing, 0.0..=1.0, 0.5);
+        let f = &mut self.free_solo;
+        clamp(&mut f.smoothing, 0.0..=1.0, 0.5);
+        clamp(&mut f.neck_limit, 30.0..=90.0, 80.0);
+        clamp(&mut f.spin_horizon, 0.0..=1.0, 0.85);
+        clamp(&mut f.knees, 0.0..=1.0, 1.0);
+        for strength in [
+            &mut f.lean,
+            &mut f.landings,
+            &mut f.breathing,
+            &mut f.vibration,
+            &mut f.speed_fov,
+        ] {
+            clamp(strength, 0.0..=2.0, 1.0);
+        }
         let v = &mut self.combo_vfx;
         for at in [&mut v.hands_at, &mut v.head_at, &mut v.board_at] {
             *at = (*at).clamp(2, 99);

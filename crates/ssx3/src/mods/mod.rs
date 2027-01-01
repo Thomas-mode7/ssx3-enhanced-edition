@@ -15,6 +15,7 @@ pub mod controls;
 pub mod free_solo;
 mod free_solo_marks;
 mod free_solo_scenery;
+mod free_solo_view;
 pub mod graphics_env;
 pub mod hooks;
 mod overlay;

@@ -52,10 +52,15 @@ pub fn window_event(window: Option<&Window>, engine: &mut Engine, event: &Window
 }
 
 /// L3+R3 (overlay) and L3 (Free Solo) on pad 1 while the game runs
-/// (`buttons`: libpad bits).
-pub fn pad_state(buttons: u16, window: Option<&Window>, engine: &mut Engine) {
+/// (`buttons`: libpad bits). Its right stick may turn the head instead.
+pub fn pad_state(
+    (buttons, sticks): &mut (u16, [u8; 4]),
+    window: Option<&Window>,
+    engine: &mut Engine,
+) {
+    let buttons = *buttons;
     overlay::with(|o| o.pad_state(buttons, window, engine));
-    free_solo::pad_state(buttons, overlay_open());
+    free_solo::pad_state(buttons, sticks, overlay_open());
 }
 
 /// One displayed frame of the overlay: controller navigation, and the game
