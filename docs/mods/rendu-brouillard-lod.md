@@ -15,6 +15,18 @@
 ## Far plane
 - `GameCamera+0x08`, 30000 at most, recomputed by `GameCamera_ComputeView` 0x15e668.
 - `GameCamera_UpdateStreamView` 0x15ec98 derives the loading radius from it (1.5 times): `graphics_env.rs` gives it the original value back.
+- `Nash_GatherVisible` 0x22add8 (`crates/ssx3-game-main/src/nash_culling.rs`) files the cells in view, then their items, in fixed lists that nothing checks:
+
+| List | Whole | Across the edge |
+| --- | --- | --- |
+| Cells | 512 (+0x94) | 512 (+0x1098) |
+| Instances | 2048 (+0x209c) | 1024 (+0x40a0) |
+| Patches | 2048 (+0x50a8) | 512 (+0x70ac) |
+| Emitters | 128 (+0x78b4) | 64 (+0x7abc) |
+| Lights | 256 (+0x7bc0), both | |
+
+- Seen on Snow Jam with `z_far` x4: 586 cells. The entries past 512 overwrote the next count (5,566,295), and the game went through that many entries: three frames a minute.
+- `view_limit.rs` does the same walk beforehand, only counting and without the occluders (so never less than the game), and brings the far plane of the gathering nearer until every list stays under 97%. The drawing keeps the far plane asked for. The game's own distance is the floor. At 1x nothing is counted or changed.
 
 ## HD textures and resolution
 - `crates/ssx3-gfx/src/pack.rs`: `textures/replace/<hash>.png`. `SSX3_TEX_DUMP=1` extracts, `tools/upscale-textures.py` upscales.
@@ -22,3 +34,4 @@
 
 ## To check in game
 - The visible effect of each slider, the seams between patches that fell back, the edge of the loaded sectors with `z_far` x4.
+- Snow Jam with the "PS5 Panorama HD" preset: steady speed, and no scenery that blinks at the far edge.

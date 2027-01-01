@@ -11,3 +11,6 @@ Changes made by this edition, compared with `andersfischernielsen/ssx3-decomp`.
 - Free Solo, in free ride: no halos, neons, signs, arches, fireworks, flags or crowd, a switch each (Metro City keeps everything), no DJ or arcade voices, minimal HUD, view from the head with L3, start at the backcountry of peak 1, 2 or 3. Not yet checked in game.
 - Switches for the modules to come (progression, quality of life, combo, visual aids, audio), with no effect for now.
 - `CLAUDE.md`, `ROADMAP.md` and the notes in `docs/mods/`.
+
+### Fixed
+- Panoramas: a far plane moved back could overflow the game's lists of what is in view and all but stop the game (Snow Jam with the PS5 preset). The distance now adapts to the room in these lists. Not yet checked in game.
