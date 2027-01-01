@@ -7,7 +7,7 @@ use ssx3_engine::ssx3_plugin::{HookError, Hooks, Plugin};
 use winit::event::WindowEvent;
 use winit::window::Window;
 
-use super::{MODULES, config, overlay};
+use super::{MODULES, config, free_cam, overlay, rumble, saves};
 use crate::present::Presenter;
 
 /// The mods as one Rust plugin, so that the engine installs their hooks last
@@ -46,14 +46,23 @@ pub fn overlay_open() -> bool {
     overlay::with(|o| o.is_open())
 }
 
-/// F2, and the overlay's keys and mouse. True: the event is used up.
+/// F2, the overlay's keys and mouse, then the keys of the mods. True: the
+/// event is used up.
 pub fn window_event(window: Option<&Window>, engine: &mut Engine, event: &WindowEvent) -> bool {
-    overlay::with(|o| o.window_event(window, engine, event))
+    if overlay::with(|o| o.window_event(window, engine, event)) {
+        return true;
+    }
+    saves::window_event(event);
+    false
 }
 
-/// L3+R3 on pad 1 while the game runs (`buttons`: libpad bits).
-pub fn pad_state(buttons: u16, window: Option<&Window>, engine: &mut Engine) {
-    overlay::with(|o| o.pad_state(buttons, window, engine));
+/// L3+R3 (overlay) on pad 1 while the game runs (`buttons`: libpad bits), and
+/// the photo mode, which keeps the whole pad to itself.
+pub fn pad_state(pad: &mut (u16, [u8; 4]), window: Option<&Window>, engine: &mut Engine) {
+    overlay::with(|o| o.pad_state(pad.0, window, engine));
+    if !overlay_open() {
+        free_cam::pad_state(pad, engine);
+    }
 }
 
 /// One displayed frame of the overlay: controller navigation, and the game
@@ -64,6 +73,16 @@ pub fn overlay_frame(
     engine: &mut Engine,
 ) -> bool {
     overlay::with(|o| o.frame(pads, window, engine))
+}
+
+/// Pass the game's vibration on to the controllers; none while `paused`.
+pub fn drive_rumble(gilrs: Option<&mut gilrs::Gilrs>, paused: bool) {
+    rumble::drive(gilrs, !paused);
+}
+
+/// The program ends: no motor keeps running.
+pub fn stop_rumble(gilrs: Option<&mut gilrs::Gilrs>) {
+    rumble::stop(gilrs);
 }
 
 /// Hand the overlay's image (or none) to the presenter.

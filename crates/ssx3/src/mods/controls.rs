@@ -8,6 +8,7 @@ use ssx3_engine::ssx3_plugin::reg::*;
 use ssx3_engine::ssx3_plugin::{Cpu, HookError, Hooks, Prev};
 use ssx3_game_base::call::{Unwound, gcall};
 use ssx3_game_base::race::rider_handler::{read_natural_air_control, with_natural_air_control};
+use ssx3_game_base::race::rider_owner::{OWN_FIELDS, read_player_fields};
 use ssx3_game_base::race::{read_rider, with_rider};
 use ssx3_game_base::vbase::vbase;
 
@@ -20,6 +21,9 @@ pub const MODULE: Module = Module {
     status: Status::Active,
     points: &[
         at(NATURAL_AIR_INPUT, "RiderNaturalAirSub_HandleInput"),
+        at(BUMP_INPUT, "RiderBumpSub_HandleInput"),
+        at(CONTROL_INPUT, "Player_GetControlInput"),
+        at(REPLAY_CACHE_UPDATE, "ReplayCache_Update"),
         at(TRY_START_RAILSLIDE, "Rider_TryStartRailslide"),
         at(PROBE_RAIL, "Rider_ProbeRail"),
     ],
@@ -55,6 +59,17 @@ fn is_player(c: &mut Cpu, rider: u32) -> bool {
 
 /// `RiderNaturalAirSub_HandleInput(self, pad)`.
 const NATURAL_AIR_INPUT: u32 = 0x0012_f730;
+/// `RiderBumpSub_HandleInput(self, pad)`: after a knock against an obstacle.
+const BUMP_INPUT: u32 = 0x0012_e778;
+/// `Player_GetControlInput(player, input)`: a local player's input record of the tick.
+const CONTROL_INPUT: u32 = 0x0012_7998;
+/// Records the input for the replay, or plays it back over the record.
+const REPLAY_CACHE_UPDATE: u32 = 0x0026_d178;
+/// `InputBinding_EvalBool(binding, id)`.
+const EVAL_BOOL: u32 = 0x0032_0c48;
+/// `Rider_UpdateTweakLayerAnim(rider, left, right)`: the punch.
+const UPDATE_PUNCH: u32 = 0x0011_63b0;
+const GET_SUB_STATE: u32 = 0x0011_fee8;
 /// `Rider_TryStartRailslide(rider)`.
 const TRY_START_RAILSLIDE: u32 = 0x0010_6848;
 /// `Rider_ProbeRail(rider, target, dir)`.
@@ -69,6 +84,14 @@ const ANIM_LAYER_FINISHED: u32 = 0x0031_2ae8;
 const NAT_RIDER: u32 = 0x14;
 const PAD_TRICK: u32 = 2;
 
+const PLAYER_RIDER: u32 = 0x18;
+/// The two punch buttons, and their bits in the records of Cruise and NaturalAir.
+const PUNCH_BUTTONS: [u32; 2] = [5, 6];
+const SUB_CRUISE: u32 = 0;
+const SUB_NATURAL_AIR: u32 = 4;
+const CRUISE_PUNCH_BITS: u32 = 3 << 18;
+const AIR_PUNCH_BITS: u32 = 3 << 14;
+
 const PUNCH_LAYER: u32 = 1;
 /// Layer 1 entries of the two-handed and one-handed punches.
 const PUNCH_BOTH: u32 = 3;
@@ -81,8 +104,17 @@ const PUNCHING: i8 = 0x7f;
 const GROUND_RAIL_BLEND: f32 = 1.0;
 const RAIL_BLEND_SLEW: usize = 9;
 const STATE_GROUND: u32 = 0;
+const STATE_AIR: u32 = 1;
 
 static NATURAL_AIR: Prev = Prev::new();
+static BUMP: Prev = Prev::new();
+static INPUT: Prev = Prev::new();
+static REPLAY: Prev = Prev::new();
+/// Riders whose held punch has been released by a take-off, one bit per view:
+/// the button does nothing more until it is let go.
+static SPENT: AtomicU32 = AtomicU32::new(0);
+/// The player whose input is being read, during its `GetControlInput` only.
+static READING: AtomicU32 = AtomicU32::new(0);
 static RAILSLIDE: Prev = Prev::new();
 static PROBE: Prev = Prev::new();
 /// The rider whose rail catch is widened, during its `TryStartRailslide` only.
@@ -90,12 +122,15 @@ static CATCHING: AtomicU32 = AtomicU32::new(0);
 
 fn install(h: &mut Hooks<'_>) -> Result<(), HookError> {
     h.chain(NATURAL_AIR_INPUT, natural_air_input, &NATURAL_AIR)?;
+    h.chain(BUMP_INPUT, bump_input, &BUMP)?;
+    h.chain(CONTROL_INPUT, control_input, &INPUT)?;
+    h.chain(REPLAY_CACHE_UPDATE, replay_update, &REPLAY)?;
     h.chain(TRY_START_RAILSLIDE, try_start_railslide, &RAILSLIDE)?;
     h.chain(PROBE_RAIL, probe_rail, &PROBE)
 }
 
 /// Run `f` and put back the argument registers and the return address it used.
-fn keep_call<T>(c: &mut Cpu, f: impl FnOnce(&mut Cpu) -> T) -> T {
+pub(super) fn keep_call<T>(c: &mut Cpu, f: impl FnOnce(&mut Cpu) -> T) -> T {
     let saved = [A0, A1, A2, A3, RA].map(|r| (r, c.g[r][0]));
     let pc = c.pc;
     let v = f(c);
@@ -129,6 +164,7 @@ fn natural_air_input(c: &mut Cpu) {
         return;
     };
     if plays && read_natural_air_control(c, this, |n| n.is_punch_held) != 0 {
+        spend(c, rider);
         with_natural_air_control(c, this, |n| {
             n.is_punch_held = 0;
             n.is_grab_held = 1;
@@ -146,6 +182,87 @@ fn natural_air_input(c: &mut Cpu) {
     c.bus.write8(pad + PAD_TRICK, PUNCHING as u8);
     NATURAL_AIR.call(c);
     c.bus.write8(pad + PAD_TRICK, trick);
+}
+
+/// The bump state never looks at the punch: one held through it in the air
+/// is let go there too.
+fn bump_input(c: &mut Cpu) {
+    let rider = vbase(c, c.g[A0][0] as u32);
+    if is_player(c, rider) && enabled(|k| k.air_punch) {
+        let released = keep_call(c, |c| -> Result<(), Unwound> {
+            if gcall(c, GET_MAIN_STATE, [rider])? == STATE_AIR && punch_plays(c, rider)? {
+                spend(c, rider);
+                gcall(c, UPDATE_PUNCH, [rider, 0, 0])?;
+            }
+            Ok(())
+        });
+        if released.is_err() {
+            return;
+        }
+    }
+    BUMP.call(c);
+}
+
+fn view_bit(c: &mut Cpu, rider: u32) -> u32 {
+    1 << (read_rider(c, rider, |r| r.view_index) & 31)
+}
+
+fn spend(c: &mut Cpu, rider: u32) {
+    let bit = view_bit(c, rider);
+    SPENT.fetch_or(bit, Ordering::Relaxed);
+}
+
+/// On a run of small bumps the rider lands with the button still held. Without
+/// this the punch would wind up again on every landing, and every take-off
+/// would hold the tricks back for another strike.
+fn control_input(c: &mut Cpu) {
+    let (player, input) = (c.g[A0][0] as u32, c.g[A1][0] as u32);
+    let back = c.g[RA][0] as u32;
+    READING.store(player, Ordering::Relaxed);
+    INPUT.call(c);
+    // Still set: no replay cache took the record.
+    if READING.swap(0, Ordering::Relaxed) == player && c.pc == back {
+        let _ = keep_call(c, |c| hold_back_spent_punch(c, player, input));
+    }
+}
+
+/// The replay records the input as the rider gets it, so that it plays back alike.
+fn replay_update(c: &mut Cpu) {
+    let input = c.g[A1][0] as u32;
+    let player = READING.swap(0, Ordering::Relaxed);
+    if player != 0 && keep_call(c, |c| hold_back_spent_punch(c, player, input)).is_err() {
+        return;
+    }
+    REPLAY.call(c);
+}
+
+fn hold_back_spent_punch(c: &mut Cpu, player: u32, input: u32) -> Result<(), Unwound> {
+    let rider = vbase(c, player + PLAYER_RIDER);
+    if SPENT.load(Ordering::Relaxed) & view_bit(c, rider) == 0 {
+        return Ok(());
+    }
+    let binding = read_player_fields(c, player + OWN_FIELDS, |p| p.input);
+    let mut held = false;
+    for id in PUNCH_BUTTONS {
+        held |= gcall(c, EVAL_BOOL, [binding, id])? != 0;
+    }
+    drop_spent_punch(c, rider, input, held)
+}
+
+fn drop_spent_punch(c: &mut Cpu, rider: u32, input: u32, held: bool) -> Result<(), Unwound> {
+    if !held || !enabled(|k| k.air_punch) {
+        let bit = view_bit(c, rider);
+        SPENT.fetch_and(!bit, Ordering::Relaxed);
+        return Ok(());
+    }
+    let bits = match gcall(c, GET_SUB_STATE, [rider])? {
+        SUB_CRUISE => CRUISE_PUNCH_BITS,
+        SUB_NATURAL_AIR => AIR_PUNCH_BITS,
+        _ => return Ok(()),
+    };
+    let word = c.bus.read32(input);
+    c.bus.write32(input, word & !bits);
+    Ok(())
 }
 
 fn try_start_railslide(c: &mut Cpu) {
@@ -349,6 +466,58 @@ mod tests {
             assert_eq!(air_tick(&mut c, entry, false), (0, 1, 0x7f, 0x7f));
             // The strike ended: the game sees the trick button.
             assert_eq!(air_tick(&mut c, entry, true), (0, 1, 0x7f, 4));
+        }
+    }
+
+    /// The punch bits left in a record with every button down.
+    fn punch_left(c: &mut Cpu, sub_state: u32, held: bool) -> u32 {
+        c.bus.write32(SELF + RIDER_HANDLER_STATE + 4, sub_state);
+        assert_eq!(gcall(c, GET_SUB_STATE, [RIDER]).ok(), Some(sub_state));
+        c.bus.write32(PAD, u32::MAX);
+        let view = view_bit(c, RIDER);
+        if SPENT.load(Ordering::Relaxed) & view != 0 {
+            assert!(drop_spent_punch(c, RIDER, PAD, held).is_ok());
+        }
+        !c.bus.read32(PAD)
+    }
+
+    #[test]
+    fn one_press_gives_one_punch_over_a_run_of_small_bumps() {
+        let mut c = machine(true);
+        with_rider(&mut c, RIDER, |r| {
+            r.view_index = 7;
+            r.rider_handler = SELF;
+        });
+        assert_eq!(punch_left(&mut c, SUB_CRUISE, true), 0, "it winds up");
+        for _ in 0..3 {
+            take_off(&mut c);
+            air_tick(&mut c, PUNCH_ONE, false);
+            // Down again after a few ticks, the button still held.
+            assert_eq!(punch_left(&mut c, SUB_NATURAL_AIR, true), AIR_PUNCH_BITS);
+            assert_eq!(punch_left(&mut c, SUB_CRUISE, true), CRUISE_PUNCH_BITS);
+            assert_eq!(punch_left(&mut c, 5, true), 0, "no other state is touched");
+        }
+        // Let go, then pressed again: a new punch.
+        punch_left(&mut c, SUB_CRUISE, false);
+        assert_eq!(punch_left(&mut c, SUB_CRUISE, true), 0);
+    }
+
+    #[test]
+    fn a_punch_held_through_a_knock_is_released_in_the_air_only() {
+        for (state, released) in [(STATE_GROUND, false), (STATE_AIR, true)] {
+            let mut c = machine(true);
+            with_rider(&mut c, RIDER, |r| {
+                r.view_index = 8;
+                r.rider_handler = SELF;
+                r.rider_anim = ANIM;
+            });
+            set_main_state(&mut c, state);
+            play_on_layer_1(&mut c, PUNCH_ONE, false);
+            BUMP.set_for_host(|c| c.pc = c.g[RA][0] as u32);
+            c.bus.write32(SELF + 0x100, RIDER);
+            enter(&mut c, BUMP_INPUT, &[SELF + 0x100, PAD], bump_input);
+            let spent = SPENT.fetch_and(!(1 << 8), Ordering::Relaxed) & (1 << 8) != 0;
+            assert_eq!(spent, released);
         }
     }
 

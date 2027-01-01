@@ -45,6 +45,13 @@ section! {
 }
 
 section! {
+    /// `rumble.rs`: the original behaviour, so on.
+    Rumble {
+        enabled: bool = true,
+    }
+}
+
+section! {
     /// `progression.rs`.
     Progression {
         unlock_all: bool = false,
@@ -56,10 +63,27 @@ section! {
 section! {
     /// `qol.rs`.
     Qol {
+        /// No cutscene before an event.
+        skip_event_intro: bool = true,
+        /// No cutscene on the first arrival at a peak, the first one being
+        /// the start of Conquer the Mountain.
+        skip_peak_intro: bool = true,
+        /// No flashing icon when an M-Comm message arrives.
+        hide_mcomm_notices: bool = true,
+        /// No M-Comm "?" icons on the slope.
+        hide_mcomm_icons: bool = true,
         skip_cutscenes: bool = false,
         global_teleport: bool = false,
-        free_cam: bool = false,
+        /// R3 in the pause menu: the photo mode.
+        photo_mode: bool = true,
         dj_language: DjLanguage = DjLanguage::En,
+    }
+}
+
+section! {
+    /// `saves.rs`.
+    Saves {
+        quick_save: bool = true,
     }
 }
 
@@ -125,8 +149,10 @@ section! {
         /// Off: no module acts, whatever its own switches say.
         enabled: bool = true,
         controls: Controls = Controls::default(),
+        rumble: Rumble = Rumble::default(),
         progression: Progression = Progression::default(),
         qol: Qol = Qol::default(),
+        saves: Saves = Saves::default(),
         combo_vfx: ComboVfx = ComboVfx::default(),
         visual_aids: VisualAids = VisualAids::default(),
         free_solo: FreeSolo = FreeSolo::default(),

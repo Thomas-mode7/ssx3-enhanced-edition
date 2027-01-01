@@ -181,7 +181,7 @@ impl App {
         if open_menu && !self.menu_open {
             self.toggle_menu();
         }
-        crate::mods::hooks::pad_state(state[0].0, self.window.as_deref(), &mut self.engine);
+        crate::mods::hooks::pad_state(&mut state[0], self.window.as_deref(), &mut self.engine);
         for (port, (buttons, sticks)) in state.into_iter().enumerate() {
             self.engine.set_pad(port, buttons);
             self.engine.set_sticks(port, sticks);
@@ -357,6 +357,7 @@ impl ApplicationHandler for App {
                 }
             }
             WindowEvent::RedrawRequested => {
+                self.drive_rumble();
                 if crate::mods::hooks::overlay_frame(
                     &mut self.gilrs,
                     self.window.as_deref(),
@@ -533,11 +534,21 @@ impl App {
     /// Pause while the overlay is open, the window hidden or the app
     /// suspended.
     fn sync_pause(&mut self) {
-        if self.menu_open || self.occluded || self.suspended || crate::mods::hooks::overlay_open() {
+        if self.paused() {
             self.engine.pause();
         } else {
             self.engine.resume();
         }
+        self.drive_rumble();
+    }
+
+    fn paused(&self) -> bool {
+        self.menu_open || self.occluded || self.suspended || crate::mods::hooks::overlay_open()
+    }
+
+    fn drive_rumble(&mut self) {
+        let paused = self.paused();
+        crate::mods::hooks::drive_rumble(self.gilrs.as_mut(), paused);
     }
 
     fn toggle_menu(&mut self) {
@@ -690,7 +701,9 @@ pub fn run(plugins: Vec<Box<dyn ssx3_engine::ssx3_plugin::Plugin>>) {
     // SSX3_CATCHUP (on by default): game time and audio follow the wall
     // clock when the host is slower than the game rate.
     app.engine.setting_changed("SSX3_CATCHUP");
-    if let Err(e) = event_loop.run_app(&mut app) {
+    let result = event_loop.run_app(&mut app);
+    crate::mods::hooks::stop_rumble(app.gilrs.as_mut());
+    if let Err(e) = result {
         eprintln!("event loop error: {e}");
         std::process::exit(1);
     }

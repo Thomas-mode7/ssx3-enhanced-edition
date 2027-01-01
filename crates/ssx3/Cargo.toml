@@ -58,6 +58,8 @@ winit = "0.30.13"
 libc = "0.2"
 
 [target.'cfg(windows)'.dependencies]
+# Vibration of PS4 and PS5 controllers, which gilrs cannot drive on Windows.
+hidapi = { version = "2.6.7", default-features = false, features = ["windows-native"] }
 windows-sys = { version = "0.101", features = ["Win32_Foundation", "Win32_System_Console"] }
 
 [build-dependencies]
