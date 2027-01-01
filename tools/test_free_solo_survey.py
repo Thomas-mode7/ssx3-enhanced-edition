@@ -100,6 +100,8 @@ class Survey(unittest.TestCase):
                 ['8', 'S8', '', 'hut', '2', '3', '0x208'],
                 ['8', 'S8', 'Néons', 'neontube', '1', '1', '0x108']])
             self.assertEqual([r[:7] for r in rows('marks.tsv')], [['8', 'S8', '5', '62', '1', '0', '0x508']])
+            self.assertEqual([r[:5] for r in rows('grounds.tsv')], [['8', 'S8', '6', '1', '0']])
+            self.assertIn('id="g6"', read('grounds.html'))
             page = read('report.html')
             self.assertIn('hut x2 (3 m)', page)
             self.assertIn('data:image/png', page)

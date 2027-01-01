@@ -11,6 +11,9 @@ Writes to OUT_DIR, which must stay private (names and pictures of the game):
     kinds.tsv    every kind of instance: track section, family, how many,
                  the nearest one's distance to a race or AI line, its id
     marks.tsv    every shining or unrepeated picture of the terrain
+    grounds.tsv, grounds.html
+                 the repeated pictures without shine: what an erased mark may
+                 borrow, to tell snow from wood, road or rock
 
 The families are read from crates/ssx3/src/mods/free_solo_scenery.rs. What is
 solid is not on the disc (the scripts decide): the game keeps it in sight for
@@ -345,7 +348,8 @@ def survey(f, base):
         elif kind == 3 and len(d) >= 0x60:
             things[rid] = floats(d, 0x50, 3)
         elif kind == 9:
-            shapes[rid >> 8] = d
+            if shapes.setdefault(rid >> 8, d) != d:
+                print('picture %d differs in section %d' % (rid >> 8, rid & 255), file=sys.stderr)
         elif kind == 14:
             try:
                 for p in path_points(d):
@@ -377,11 +381,14 @@ def main():
         far = lines.metres(at)
         count, near, who = kinds.get(key, (0, math.inf, rid))
         kinds[key] = (count + 1,) + ((far, rid) if far < near else (near, who))
-    marks = {}
+    marks, grounds = {}, {}
     for rid, (texture, shine, flags, repeats, at) in patches.items():
-        if shine == NO_SHINE and repeats > 1.5:
-            continue
         far = lines.metres(at)
+        if shine == NO_SHINE and repeats > 1.5:
+            key = rid & 255, texture
+            n, near, who = grounds.get(key, (0, math.inf, rid))
+            grounds[key] = (n + 1,) + ((far, rid) if far < near else (near, who))
+            continue
         m = marks.setdefault((rid & 255, texture, shine),
                              [0, math.inf, rid, repeats, repeats, set()])
         m[0] += 1
@@ -402,8 +409,13 @@ def main():
                 s, track(s), tex, -1 if shine == NO_SHINE else shine, n, metres(far), rid,
                 lo, hi, ' '.join('%#x' % v for v in sorted(flags))))
 
+    with open(os.path.join(out, 'grounds.tsv'), 'w', encoding='utf-8') as t:
+        t.write('section\ttrack\ttexture\tcount\tmetres\tnearest\n')
+        for (s, tex), (n, far, rid) in sorted(grounds.items()):
+            t.write('%d\t%s\t%d\t%d\t%s\t%#x\n' % (s, track(s), tex, n, metres(far), rid))
+
     images = {}
-    for tex in sorted({t for _, t, _ in marks}):
+    for tex in sorted({t for _, t, _ in marks} | {t for _, t in grounds}):
         d = shapes.get(tex)
         try:
             data = base64.b64encode(png(*picture(d))).decode()
@@ -416,7 +428,13 @@ def main():
             'figure{display:inline-block;margin:4px;width:136px;vertical-align:top;font-size:11px}'
             'img{width:128px;height:128px;object-fit:contain;background:#555}'
             'code{font-size:9px;overflow-wrap:anywhere}</style>']
+    with open(os.path.join(out, 'grounds.html'), 'w', encoding='utf-8') as t:
+        t.write('\n'.join(page))
+        for tex in sorted({t for _, t in grounds}):
+            t.write('<figure id="g%d">%s%d</figure>\n' % (tex, images[tex], tex))
     for tex, img in images.items():
+        if not any(t == tex for _, t, _ in marks):
+            continue
         page.append('<template id="t%d">%s</template>' % (tex, img))
     for s in sorted({k[0] for k in kinds} | {k[0] for k in marks}):
         page.append('<h2>%d %s</h2><p>' % (s, html.escape(track(s))))
@@ -432,7 +450,7 @@ def main():
                 'document.getElementById("t"+f.dataset.t).content.cloneNode(true))</script>')
     with open(os.path.join(out, 'report.html'), 'w', encoding='utf-8') as t:
         t.write('\n'.join(page))
-    print('written: report.html, kinds.tsv, marks.tsv in %s' % out)
+    print('written: report.html, grounds.html, kinds.tsv, marks.tsv, grounds.tsv in %s' % out)
 
 
 if __name__ == '__main__':
